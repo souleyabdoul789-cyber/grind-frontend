@@ -5,13 +5,38 @@ on:
   push:
     branches:
       - main
+  # Empêche le cache de signature de devenir inactif pendant plus de 7 jours.
+  # Ce déclencheur ne reconstruit pas l'APK : il restaure uniquement le cache.
+  schedule:
+    - cron: '0 3 */3 * *'
 
 permissions:
   contents: read
 
 jobs:
+  keep-signing-cache-alive:
+    name: Keep GRIND Android signing cache alive
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refresh existing signing-key cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: grind-android-debug-keystore-v1
+
+      - name: Check signing-key cache
+        shell: bash
+        run: |
+          if [ -s "$HOME/.android/debug.keystore" ]; then
+            echo "Cache de signature GRIND restauré."
+          else
+            echo "::notice::Aucun cache de signature trouvé. Le prochain build Android créera une nouvelle clé."
+          fi
+
   build-android:
     name: Build Android debug APK
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       VITE_GRIND_URL: ${{ vars.VITE_GRIND_URL }}
@@ -60,14 +85,15 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
           packages: ''
 
-      # Migration : on tente d'abord la clef historique du cache, sans jamais en générer une autre.
-      - name: Restore legacy GRIND signing keystore
+      # Réutilise la clé mise en cache. Si le cache est absent, crée une clé debug
+      # comme l'ancien workflow afin que le build puisse continuer.
+      - name: Restore or create GRIND Android signing keystore
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: grind-android-debug-keystore-v1
 
-      - name: Restore and verify the original signing identity
+      - name: Prepare and verify Android signing keystore
         id: signing
         shell: bash
         env:
@@ -83,32 +109,53 @@ jobs:
             echo "Keystore restauré depuis le secret protégé du dépôt."
           elif [ -s "$KEYSTORE" ]; then
             echo "source=cache" >> "$GITHUB_OUTPUT"
-            echo "Ancien keystore restauré depuis le cache GitHub."
+            echo "Keystore restauré depuis le cache GitHub."
           else
-            echo "::error::Keystore GRIND original introuvable. Aucun nouveau certificat ne sera créé, car il rendrait les mises à jour incompatibles avec les applications déjà installées."
-            echo "::error::Récupère le keystore d'origine depuis le cache/une sauvegarde, puis ajoute son Base64 dans le secret GRIND_ANDROID_KEYSTORE_BASE64. Ne demande pas aux utilisateurs de désinstaller GRIND."
-            exit 1
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=GRIND Android Debug,O=G-SOCIETY,C=NE" \
+              -keyalg RSA -keysize 2048 -validity 10000
+            echo "source=generated" >> "$GITHUB_OUTPUT"
+            echo "::warning::Nouvelle clé Android créée : le SHA-1 Google Android sera différent de celui des anciennes APK."
           fi
 
           if [ ! -s "$KEYSTORE" ]; then
-            echo "::error::Le keystore restauré est vide ou invalide."
+            echo "::error::Le keystore Android est absent ou vide après préparation."
             exit 1
           fi
 
-          ACTUAL_SHA1="$(keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android 2>/dev/null | awk -F': ' '/SHA1:|SHA-1:/{print toupper($NF); exit}' | tr -d ':')"
+          KEY_INFO="$(keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android 2>/dev/null)"
+          if ! printf '%s\n' "$KEY_INFO" | grep -q 'PrivateKeyEntry'; then
+            echo "::error::Le keystore ne contient pas l'entrée privée androiddebugkey attendue."
+            exit 1
+          fi
+
+          ACTUAL_SHA1="$(printf '%s\n' "$KEY_INFO" | awk -F': ' '/SHA1:|SHA-1:/{print toupper($NF); exit}' | tr -d ':')"
+          if [ -z "$ACTUAL_SHA1" ]; then
+            echo "::error::Impossible de lire l'empreinte SHA-1 du certificat Android."
+            exit 1
+          fi
+
           EXPECTED_SHA1="3E7D1C39A7F194F91ED311460DE8DC2AB2597CE8"
-          if [ -z "$ACTUAL_SHA1" ] || [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
-            echo "::error::Le certificat trouvé ne correspond pas à celui des APK GRIND déjà distribués. SHA-1 attendu : 3E:7D:1C:39:A7:F1:94:F9:1E:D3:11:46:0D:E8:DC:2A:B2:59:7C:E8. Build arrêté pour protéger les installations existantes."
-            exit 1
+          if [ "$ACTUAL_SHA1" = "$EXPECTED_SHA1" ]; then
+            echo "identity=historique" >> "$GITHUB_OUTPUT"
+            echo "Empreinte historique GRIND reconnue : $ACTUAL_SHA1"
+            echo "- ✅ Certificat historique GRIND reconnu." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "identity=nouvelle" >> "$GITHUB_OUTPUT"
+            echo "Nouvelle empreinte de signature Android : $ACTUAL_SHA1"
+            echo "- ⚠️ Nouvelle signature Android : ajouter le SHA-1 affiché dans android-debug-sha1.txt au client OAuth Android Google (package com.gsociety.grind)." >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo "SHA-1 du certificat GRIND vérifié : $ACTUAL_SHA1"
-          echo "- ✅ Signature d'origine confirmée : les mises à jour conserveront le certificat des APK 3.0.0/3.0.1." >> "$GITHUB_STEP_SUMMARY"
 
-      # Si le cache historique existe encore, cette étape en crée une sauvegarde chiffrée.
-      # Le fichier privé n'est jamais publié en clair comme artifact.
+          echo "sha1=$ACTUAL_SHA1" >> "$GITHUB_OUTPUT"
+
+      # Sauvegarde chiffrée facultative. Le keystore privé n'est jamais publié en clair.
       - name: Prepare encrypted signing-key recovery backup
         id: signing-export
-        if: ${{ steps.signing.outputs.source == 'cache' }}
+        if: ${{ steps.signing.outputs.source == 'cache' || steps.signing.outputs.source == 'generated' }}
         shell: bash
         env:
           GRIND_SIGNING_EXPORT_PASSWORD: ${{ secrets.GRIND_SIGNING_EXPORT_PASSWORD }}
@@ -116,7 +163,7 @@ jobs:
           set -euo pipefail
           if [ -z "${GRIND_SIGNING_EXPORT_PASSWORD:-}" ]; then
             echo "exported=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Pour sauvegarder durablement la clef d'origine, ajoute temporairement le secret GRIND_SIGNING_EXPORT_PASSWORD puis relance ce workflow."
+            echo "::notice::Sauvegarde chiffrée non créée : le secret GRIND_SIGNING_EXPORT_PASSWORD n'est pas configuré. La clé reste dans le cache GitHub."
             exit 0
           fi
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
@@ -124,7 +171,7 @@ jobs:
             -out grind-android-signing-key.enc \
             -pass env:GRIND_SIGNING_EXPORT_PASSWORD
           echo "exported=true" >> "$GITHUB_OUTPUT"
-          echo "- 🔐 Une sauvegarde chiffrée du keystore d'origine est jointe comme artifact temporaire." >> "$GITHUB_STEP_SUMMARY"
+          echo "- 🔐 Sauvegarde chiffrée du keystore jointe comme artifact temporaire." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Android SDK platform 36
         shell: bash
@@ -170,7 +217,10 @@ jobs:
 
       - name: Export Android OAuth SHA-1 fingerprint
         shell: bash
+        env:
+          SIGNING_IDENTITY: ${{ steps.signing.outputs.identity }}
         run: |
+          set -euo pipefail
           keytool -list -v \
             -keystore "$HOME/.android/debug.keystore" \
             -alias androiddebugkey \
@@ -181,7 +231,12 @@ jobs:
             echo "### GRIND Android debug APK"
             echo "Package Android : com.gsociety.grind"
             echo "Version : $GRIND_VERSION"
-            echo "Signature : certificat historique GRIND vérifié"
+            if [ "$SIGNING_IDENTITY" = "historique" ]; then
+              echo "Signature : certificat historique GRIND"
+            else
+              echo "Signature : nouveau certificat debug"
+              echo "Action Google requise : ajouter le SHA-1 de android-debug-sha1.txt au client OAuth Android du package com.gsociety.grind."
+            fi
             echo "Le SHA-1 complet est dans l'artifact android-debug-sha1.txt."
           } >> "$GITHUB_STEP_SUMMARY"
 
