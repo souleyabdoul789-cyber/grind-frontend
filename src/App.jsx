@@ -9,20 +9,19 @@ import Classes from "./pages/Classes.jsx";
 import Profil from "./pages/Profil.jsx";
 import Reglages from "./pages/Reglages.jsx";
 import BureauAdmin from "./pages/BureauAdmin.jsx";
-import EspaceProviseur from "./pages/EspaceProviseur.jsx";
-import GestionComptes from "./components/GestionComptes.jsx";
-import Library from "./pages/Library.jsx";
 import ModaleAcceptationCgu from "./components/ModaleAcceptationCgu.jsx";
 import { obtenirMonStatut, deconnecterGrind, statutPin, relockerPin, obtenirMonProfil, estGrindEnLigne } from "./api.js";
 import { oublierBloques } from "./blocages.js";
 import BarreNav from "./components/BarreNav.jsx";
 import FondAnime from "./components/FondAnime.jsx";
+import EspaceProviseur from "./pages/EspaceProviseur.jsx";
 import VerrouPin from "./components/VerrouPin.jsx";
+import GestionComptes from "./components/GestionComptes.jsx";
+import Library from "./pages/Library.jsx";
 import BienvenueGrind from "./components/BienvenueGrind.jsx";
 import PaysIndisponible from "./components/PaysIndisponible.jsx";
-import { statutBienvenue, verifierAccesPays, prechaufferServeurGrind, attendreServeurGrind } from "./api.js";
+import { statutBienvenue, verifierAccesPays, GRIND_URL, prechaufferServeurGrind } from "./api.js";
 import { nettoyerCacheMediaAndroid } from "./mediaStorage.js";
-
 
 function extraireCodeDepuisUrl() {
   const correspondance = window.location.pathname.match(/^\/rejoindre\/(.+)$/);
@@ -33,20 +32,17 @@ function lireCachePinValide(cle) {
   try {
     const cache = JSON.parse(localStorage.getItem(cle) || "null");
     const verifieA = Number(cache?.checkedAt);
-    const tempsEcoule = Number.isFinite(verifieA) && verifieA > 0
-      ? Math.max(0, (Date.now() - verifieA) / 1000)
-      : Infinity;
-    const ageCacheValide = Number.isFinite(tempsEcoule) && tempsEcoule < 48 * 60 * 60;
-    const secondesRestantes = Math.max(0, Number(cache?.status?.remaining_seconds || 0) - tempsEcoule);
-    const pinValide = cache?.status?.configured === true
-      && cache.status.required === false
-      && secondesRestantes > 0;
+    const preuveLocalePresente = Number.isFinite(verifieA) && verifieA > 0;
+    const pinDejaConfirmeSurCetAppareil = cache?.status?.configured === true
+      && cache.status.required === false;
 
-    if (!ageCacheValide || !pinValide) return null;
+    if (!preuveLocalePresente || !pinDejaConfirmeSurCetAppareil) return null;
     return {
       ...cache.status,
       required: false,
-      remaining_seconds: Math.floor(secondesRestantes),
+      // Pas de compte à rebours local hors ligne : la prochaine vérification
+      // serveur décidera si le PIN doit être redemandé après reconnexion.
+      remaining_seconds: 0,
       loading: false,
       offline: true,
     };
@@ -60,7 +56,6 @@ export default function App() {
   useEffect(() => {
     if (!sessionToken && !localStorage.getItem("grind_session_token")) prechaufferServeurGrind();
   }, [sessionToken]);
-
   const [profilComplet, setProfilComplet] = useState(false);
   const [profilPret, setProfilPret] = useState(false);
   const [profilErreur, setProfilErreur] = useState("");
@@ -110,7 +105,6 @@ export default function App() {
   const [etatConnexion, setEtatConnexion] = useState({ disponible: true, verifiee: false, verification: false, motif: "internet" });
   const [tentativeConnexion, setTentativeConnexion] = useState(0);
   const [discussionPleineEcran, setDiscussionPleineEcran] = useState(false);
-  const [bandeauHorsLigneMasque, setBandeauHorsLigneMasque] = useState(false);
   const [toastGrind, setToastGrind] = useState("");
   const toastTimerRef = useRef(null);
   const retourAppRef = useRef({});
@@ -203,9 +197,11 @@ export default function App() {
     let actif = true;
     let verificationEnCours = false;
     let echecsApiConsecutifs = 0;
+    let controleur = null;
+    let delaiAnnulation = null;
 
     const verifierConnexion = async () => {
-      if (!actif || verificationEnCours) return;
+      if (!actif || verificationEnCours || document.visibilityState === "hidden") return;
       if (navigator.onLine === false) {
         echecsApiConsecutifs = 0;
         setEtatConnexion({ disponible: false, verifiee: true, verification: false, motif: "internet" });
@@ -214,10 +210,21 @@ export default function App() {
 
       verificationEnCours = true;
       setEtatConnexion((precedent) => ({ ...precedent, verification: true }));
+      controleur = new AbortController();
+      // Le backend gratuit peut avoir besoin de plusieurs dizaines de secondes
+      // pour se réveiller après une période d'inactivité.
+      delaiAnnulation = window.setTimeout(() => controleur?.abort(), 65000);
 
       try {
-        // Réutilise la même sonde que le préchauffage et le formulaire de connexion.
-        await attendreServeurGrind();
+        const reponse = await fetch(`${GRIND_URL}/api/health`, {
+          method: "GET",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+          signal: controleur.signal,
+        });
+        if (!reponse.ok) throw new Error(`Serveur GRIND indisponible (${reponse.status})`);
+        const donnees = await reponse.json();
+        if (donnees?.status !== "ok") throw new Error("Réponse de santé GRIND invalide");
         echecsApiConsecutifs = 0;
         if (actif) setEtatConnexion({ disponible: true, verifiee: true, verification: false, motif: null });
       } catch {
@@ -230,31 +237,47 @@ export default function App() {
             if (echecsApiConsecutifs >= 2) {
               setEtatConnexion({ disponible: false, verifiee: true, verification: false, motif: "service" });
             } else {
-              // Garde le dernier état fiable pendant une erreur isolée (latence ou 5xx).
+              // Garde le dernier état fiable pendant une erreur isolée (latence, timeout ou 5xx).
               setEtatConnexion((precedent) => ({ ...precedent, verification: false }));
             }
           }
         }
       } finally {
+        if (delaiAnnulation !== null) window.clearTimeout(delaiAnnulation);
+        controleur = null;
+        delaiAnnulation = null;
         verificationEnCours = false;
       }
     };
 
     const horsLigne = () => {
+      controleur?.abort();
       echecsApiConsecutifs = 0;
       setEtatConnexion({ disponible: false, verifiee: true, verification: false, motif: "internet" });
     };
     const enLigne = () => { verifierConnexion(); };
+    const reprendreVisibilite = () => { if (document.visibilityState === "visible") verifierConnexion(); };
+    const actualiserMaintenant = () => { verifierConnexion(); };
     window.addEventListener("offline", horsLigne);
     window.addEventListener("online", enLigne);
+    window.addEventListener("grind-refresh-request", actualiserMaintenant);
+    document.addEventListener("visibilitychange", reprendreVisibilite);
+    const listenerResume = CapacitorApp.addListener("appStateChange", event => {
+      if (event.isActive) verifierConnexion();
+    });
     verifierConnexion();
-    const intervalle = window.setInterval(verifierConnexion, 15000);
+    const intervalle = window.setInterval(verifierConnexion, 30000);
 
     return () => {
       actif = false;
       window.removeEventListener("offline", horsLigne);
       window.removeEventListener("online", enLigne);
+      window.removeEventListener("grind-refresh-request", actualiserMaintenant);
+      document.removeEventListener("visibilitychange", reprendreVisibilite);
       window.clearInterval(intervalle);
+      controleur?.abort();
+      if (delaiAnnulation !== null) window.clearTimeout(delaiAnnulation);
+      listenerResume?.then(handle => handle.remove()).catch(() => {});
     };
   }, [tentativeConnexion]);
 
@@ -266,7 +289,6 @@ export default function App() {
       || (etatConnexion.verifiee ? etatConnexion.disponible : navigator.onLine !== false);
     window.__GRIND_API_ONLINE = apiEnLigne;
     window.dispatchEvent(new CustomEvent("grind-api-status", { detail: { online: apiEnLigne } }));
-    if (etatConnexion.disponible) setBandeauHorsLigneMasque(false);
   }, [etatConnexion.disponible, etatConnexion.verifiee]);
 
   useEffect(() => {
@@ -410,7 +432,7 @@ export default function App() {
 
   useEffect(() => {
     let actif = true;
-      verifierAccesPays().then((r) => {
+    verifierAccesPays().then((r) => {
       if (actif) setPaysAccess({ loading: false, blocked: r.allowed === false, country: r.country_name, message: r.message });
     }).catch(() => { if (actif) setPaysAccess({ loading: false, blocked: false }); });
     return () => { actif = false; };
@@ -437,7 +459,7 @@ export default function App() {
     }
   }, []);
 
-  // Restaure immédiatement un PIN déjà confirmé sur cet appareil (moins de 48 h).
+  // Restaure immédiatement un PIN déjà confirmé sur cet appareil, même après une longue coupure.
   // La requête serveur part en parallèle : elle ne bloque plus l'ouverture de GRIND.
   // En l'absence de preuve locale valide, le verrou PIN reste obligatoire.
   useEffect(() => {
@@ -568,15 +590,23 @@ export default function App() {
 
   // Re-verrouille l'interface au terme exact des 48 h, même si l'onglet reste ouvert.
   useEffect(() => {
-    if (!sessionToken || !pinStatus || pinStatus.loading || pinStatus.required || !pinStatus.configured) return;
+    if (!sessionToken || !pinStatus || pinStatus.loading || pinStatus.required || !pinStatus.configured || pinStatus.offline) return;
     const delai = Math.max(0, Number(pinStatus.remaining_seconds || 0) * 1000 + 500);
     const timer = window.setTimeout(async () => {
       try {
         const nouveauStatut = await statutPin(sessionToken);
         setPinStatus({ ...nouveauStatut, loading: false });
       } catch (erreur) {
-        if (erreur?.status === 401) invaliderSessionConfirmee(sessionToken);
-        else setPinStatus({ loading: true, verification_pending: true });
+        if (erreur?.status === 401) {
+          invaliderSessionConfirmee(sessionToken);
+        } else {
+          // Si les 48 h expirent pendant une coupure, on conserve la preuve locale.
+          // Le serveur décidera du nouveau verrou dès qu'il répondra de nouveau.
+          const pinCacheKey = `grind_pin_status_${localStorage.getItem("grind_username") || username || "compte"}_${String(sessionToken).slice(-12)}`;
+          const pinLocalValide = lireCachePinValide(pinCacheKey);
+          if (pinLocalValide && (!estGrindEnLigne() || !erreur?.status)) setPinStatus(pinLocalValide);
+          else setPinStatus({ loading: true, verification_pending: true });
+        }
       }
     }, delai);
     return () => window.clearTimeout(timer);
@@ -734,16 +764,16 @@ export default function App() {
     return (
       <div className="app-shell">
         <FondAnime />
-          <GestionComptes
-            sessionToken={sessionToken}
-            monUsername={username}
-            role={role}
-            compteType={typeCompte}
-            chargementAction={changementCompteEnCours}
-            onRetour={() => setGestionComptesOuverte(false)}
-            onAjouter={changerCompte}
-            onSelectionner={selectionnerCompteMemorise}
-          />
+        <GestionComptes
+          sessionToken={sessionToken}
+          monUsername={username}
+          role={role}
+          compteType={typeCompte}
+          chargementAction={changementCompteEnCours}
+          onRetour={() => setGestionComptesOuverte(false)}
+          onAjouter={changerCompte}
+          onSelectionner={selectionnerCompteMemorise}
+        />
       </div>
     );
   }
@@ -754,7 +784,7 @@ export default function App() {
     return (
       <div className="app-shell">
         <FondAnime />
-          <BureauAdmin sessionToken={sessionToken} role="admin" autonome onDeconnexion={deconnecter} onChangerCompte={ouvrirGestionComptes} changementCompteEnCours={false} />
+        <BureauAdmin sessionToken={sessionToken} role="admin" autonome onDeconnexion={deconnecter} onChangerCompte={ouvrirGestionComptes} changementCompteEnCours={false} />
       </div>
     );
   }
@@ -763,7 +793,7 @@ export default function App() {
     return (
       <div className="app-shell">
         <FondAnime />
-          <EspaceProviseur sessionToken={sessionToken} onDeconnexion={deconnecter} onChangerCompte={ouvrirGestionComptes} changementCompteEnCours={false} />
+        <EspaceProviseur sessionToken={sessionToken} onDeconnexion={deconnecter} onChangerCompte={ouvrirGestionComptes} changementCompteEnCours={false} />
         {bienvenueOuverte && <BienvenueGrind sessionToken={sessionToken} onTermine={() => setBienvenueOuverte(false)} />}
       </div>
     );
@@ -798,25 +828,17 @@ export default function App() {
   return (
     <div className={`app-shell ${discussionPleineEcran ? "app-shell-discussion" : ""}`}>
       <FondAnime />
-      {Capacitor.getPlatform() === "android" && etatConnexion.verifiee && !etatConnexion.disponible && !bandeauHorsLigneMasque && (
-        <div className="grind-offline-chip" role="status" aria-label={etatConnexion.motif === "internet" ? "Connexion Internet indisponible" : "Service GRIND temporairement indisponible"}>
-          <img src="/icon-192.png" alt="GRIND" />
-          <span className="grind-offline-wifi" aria-hidden="true"><i className="fa-solid fa-wifi" /></span>
-          <strong>{etatConnexion.motif === "internet" ? "Connexion Internet indisponible" : "Service GRIND temporairement indisponible"}</strong>
-          <button type="button" onClick={() => setBandeauHorsLigneMasque(true)} aria-label="Fermer l'indicateur de connexion"><i className="fa-solid fa-xmark" /></button>
-        </div>
-      )}
       {toastGrind && <div className="grind-toast" role="status">{toastGrind}</div>}
-      <BarreNav sessionToken={sessionToken} monUsername={username} ongletActif={onglet} onChangerOnglet={setOnglet} onGererComptes={ouvrirGestionComptes} estEquipe={!!statut?.est_equipe} />
+      <BarreNav sessionToken={sessionToken} monUsername={username} ongletActif={onglet} onChangerOnglet={setOnglet} onGererComptes={ouvrirGestionComptes} estEquipe={!!statut?.est_equipe} etatConnexion={etatConnexion} />
 
-        {onglet === "fil" && <FilActu sessionToken={sessionToken} monUsername={username} postAouvrir={postAouvrir} />}
-        {onglet === "library" && <Library sessionToken={sessionToken} monUsername={username} documentAouvrirId={documentLibraryAouvrir} />}
-        {onglet === "classes" && (
-          <Classes sessionToken={sessionToken} monUsername={username} codeAttente={codeAttente} codeAttenteVersion={codeAttenteVersion} onCodeConsomme={consommerCode} discussionAouvrir={discussionAouvrir} onDiscussionOuverte={() => setDiscussionAouvrir(null)} onModeDiscussion={notifierModeDiscussion} />
-        )}
-        {onglet === "profil" && <Profil sessionToken={sessionToken} monUsername={username} />}
-        {onglet === "reglages" && <Reglages sessionToken={sessionToken} monUsername={username} onDeconnexion={deconnecter} />}
-        {onglet === "admin" && statut?.est_equipe && <BureauAdmin sessionToken={sessionToken} role={statut.role} />}
+      {onglet === "fil" && <FilActu sessionToken={sessionToken} monUsername={username} postAouvrir={postAouvrir} />}
+      {onglet === "library" && <Library sessionToken={sessionToken} monUsername={username} documentAouvrirId={documentLibraryAouvrir} />}
+      {onglet === "classes" && (
+        <Classes sessionToken={sessionToken} monUsername={username} codeAttente={codeAttente} codeAttenteVersion={codeAttenteVersion} onCodeConsomme={consommerCode} discussionAouvrir={discussionAouvrir} onDiscussionOuverte={() => setDiscussionAouvrir(null)} onModeDiscussion={notifierModeDiscussion} />
+      )}
+      {onglet === "profil" && <Profil sessionToken={sessionToken} monUsername={username} />}
+      {onglet === "reglages" && <Reglages sessionToken={sessionToken} monUsername={username} onDeconnexion={deconnecter} />}
+      {onglet === "admin" && statut?.est_equipe && <BureauAdmin sessionToken={sessionToken} role={statut.role} />}
 
       {bienvenueOuverte && <BienvenueGrind sessionToken={sessionToken} onTermine={() => setBienvenueOuverte(false)} />}
 

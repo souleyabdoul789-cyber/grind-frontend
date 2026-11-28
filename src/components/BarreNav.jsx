@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import Notifications from "./Notifications.jsx";
 import MenuPrincipal from "./MenuPrincipal.jsx";
 
@@ -16,7 +17,20 @@ const ENTREES_MENU = [
   { cle: "comptes", icone: "fa-solid fa-users", label: "Ajouter un compte", desc: "Gérer les comptes de cet appareil" },
 ];
 
-export default function BarreNav({ sessionToken, monUsername, ongletActif, onChangerOnglet, onGererComptes, estEquipe = false }) {
+export default function BarreNav({ sessionToken, monUsername, ongletActif, onChangerOnglet, onGererComptes, estEquipe = false, etatConnexion = null }) {
+  const [navigateurEnLigne, setNavigateurEnLigne] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  useEffect(() => {
+    const enLigne = () => setNavigateurEnLigne(true);
+    const horsLigne = () => setNavigateurEnLigne(false);
+    window.addEventListener("online", enLigne);
+    window.addEventListener("offline", horsLigne);
+    return () => {
+      window.removeEventListener("online", enLigne);
+      window.removeEventListener("offline", horsLigne);
+    };
+  }, []);
+  const connexionEnCours = !navigateurEnLigne || !!etatConnexion?.verification || (etatConnexion?.verifiee && !etatConnexion?.disponible);
+  const actualiser = () => window.dispatchEvent(new Event("grind-refresh-request"));
   const onglets = estEquipe
     ? [...ONGLETS, { cle: "admin", icone: "fa-solid fa-building-shield", label: "Bureau" }]
     : ONGLETS;
@@ -28,6 +42,16 @@ export default function BarreNav({ sessionToken, monUsername, ongletActif, onCha
           <i className="fa-solid fa-brain"></i>
           <span>GRIND</span>
         </div>
+        <button
+          type="button"
+          className={`grind-connection-status ${connexionEnCours ? "is-connecting" : "is-online"}`}
+          onClick={actualiser}
+          aria-label={connexionEnCours ? "GRIND recherche la connexion" : "Actualiser les nouveautés GRIND"}
+          title={connexionEnCours ? "GRIND recherche automatiquement le réseau" : "Appuyer pour actualiser les nouveautés"}
+        >
+          <span className="grind-connection-status-dot" aria-hidden="true" />
+          <span>{connexionEnCours ? "Connexion…" : "Mise à jour"}</span>
+        </button>
         <div className="barre-nav-droite">
           <Notifications sessionToken={sessionToken} />
           <MenuPrincipal

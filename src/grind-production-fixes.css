@@ -1,0 +1,158 @@
+/* Correctifs de production GRIND 3.0.2 — styles additionnels ciblés. */
+
+/* L'annonce officielle est un contenu prioritaire du fil, pas un post ordinaire. */
+.fil-actu > .grind-annonces-section {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 14px;
+}
+
+/* Le bouton de création reste flottant au-dessus des cartes du fil. */
+.bouton-flottant {
+  z-index: 60;
+}
+
+/* Options d'annonce : cases GRIND personnalisées, sans contrôle système natif. */
+.options-annonce-admin label {
+  cursor: pointer;
+  align-items: flex-start;
+}
+
+.options-annonce-admin input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-content: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  padding: 0;
+  border: 1px solid rgba(216, 191, 166, .48);
+  border-radius: 6px;
+  background: #19171e;
+  color: #fffaf4;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+
+.options-annonce-admin input[type="checkbox"]::before {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  opacity: 0;
+  transform: translateY(-1px) rotate(-45deg) scale(.55);
+  transition: opacity .12s ease, transform .12s ease;
+}
+
+.options-annonce-admin input[type="checkbox"]:checked {
+  border-color: #c9acd9;
+  background: linear-gradient(135deg, #d9c1a8, #c3a8d9);
+  color: #211a26;
+  box-shadow: 0 0 0 3px rgba(195, 168, 217, .10);
+}
+
+.options-annonce-admin input[type="checkbox"]:checked::before {
+  opacity: 1;
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+.options-annonce-admin input[type="checkbox"]:focus-visible {
+  outline: 2px solid rgba(201, 182, 228, .9);
+  outline-offset: 3px;
+}
+
+.options-annonce-admin input[type="checkbox"]:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* Statut discret façon messagerie, placé à côté du nom GRIND. */
+.grind-connection-status {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 32px;
+  margin: 0 10px 0 auto;
+  padding: 6px 10px;
+  border: 1px solid rgba(201, 182, 228, .18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .035);
+  color: #cfc7d7;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.grind-connection-status:hover:not(:disabled) {
+  border-color: rgba(201, 182, 228, .38);
+  background: rgba(201, 182, 228, .075);
+  box-shadow: none;
+  transform: none;
+}
+
+.grind-connection-status-dot {
+  display: inline-block;
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c6a7d8;
+}
+
+.grind-connection-status.is-connecting .grind-connection-status-dot {
+  background: #d8bd9f;
+  box-shadow: 0 0 0 3px rgba(216, 189, 159, .10);
+  animation: grind-connection-pulse 1.25s ease-in-out infinite;
+}
+
+.grind-connection-status.is-online .grind-connection-status-dot {
+  background: #a6c5aa;
+  box-shadow: 0 0 0 3px rgba(166, 197, 170, .09);
+}
+
+@keyframes grind-connection-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .38; }
+}
+
+/* L'ancien bandeau de coupure plein écran ne doit plus réapparaître. */
+.grind-offline-chip {
+  display: none !important;
+}
+
+@media (max-width: 420px) {
+  .barre-nav {
+    gap: 6px;
+    padding-right: max(10px, var(--grind-safe-right));
+    padding-left: max(10px, var(--grind-safe-left));
+  }
+
+  .grind-connection-status {
+    gap: 5px;
+    min-height: 29px;
+    margin-right: 5px;
+    padding: 6px 7px;
+    font-size: 9px;
+  }
+
+  .grind-connection-status-dot {
+    flex-basis: 6px;
+    width: 6px;
+    height: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grind-connection-status.is-connecting .grind-connection-status-dot {
+    animation: none;
+  }
+}

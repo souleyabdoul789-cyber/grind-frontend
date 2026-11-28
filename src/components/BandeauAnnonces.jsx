@@ -22,15 +22,15 @@ function libelleAuteur(role) {
   return "Équipe GRIND";
 }
 
-export default function BandeauAnnonces({ sessionToken }) {
+export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
   const [annonces, setAnnonces] = useState([]);
   const [masquees, setMasquees] = useState(() => lireMasquees());
   const [selection, setSelection] = useState(null);
   const [erreur, setErreur] = useState(false);
   const annonceDejaChargee = useRef(false);
 
-  // Chargement initial + actualisation après une annonce WebSocket et au retour
-  // dans l'application. L'identifiant de l'annonce reste la source côté serveur.
+  // Chargement initial + actualisation après publication, reconnexion,
+  // demande manuelle et retour dans l'application.
   useEffect(() => {
     let actif = true;
     let requeteEnCours = false;
@@ -62,26 +62,39 @@ export default function BandeauAnnonces({ sessionToken }) {
     }
 
     const actualiser = () => { void charger(); };
+    const statutApi = (event) => { if (event.detail?.online) actualiser(); };
     const retourVisible = () => {
       if (document.visibilityState === "visible") actualiser();
     };
 
     actualiser();
     window.addEventListener("grind-annonce-publiee", actualiser);
+    window.addEventListener("grind-refresh-request", actualiser);
+    window.addEventListener("online", actualiser);
+    window.addEventListener("grind-api-status", statutApi);
     document.addEventListener("visibilitychange", retourVisible);
+    const intervalle = window.setInterval(actualiser, 45000);
 
     return () => {
       actif = false;
       window.removeEventListener("grind-annonce-publiee", actualiser);
+      window.removeEventListener("grind-refresh-request", actualiser);
+      window.removeEventListener("online", actualiser);
+      window.removeEventListener("grind-api-status", statutApi);
       document.removeEventListener("visibilitychange", retourVisible);
+      window.clearInterval(intervalle);
     };
   }, [sessionToken]);
 
-  // Le classement existant est conservé : important, puis épinglé, puis plus récent.
+  // La priorité métier reste inchangée : important, puis épinglé, puis récent.
   const visibles = useMemo(() => annonces
     .filter((a) => a.important || !masquees.has(Number(a.id)))
     .sort((a, b) => Number(!!b.important) - Number(!!a.important) || Number(!!b.epinglee) - Number(!!a.epinglee) || Number(b.id) - Number(a.id))
     .slice(0, 3), [annonces, masquees]);
+
+  useEffect(() => {
+    onVisibiliteChange?.(visibles.length > 0);
+  }, [visibles.length, onVisibiliteChange]);
 
   function masquer(id) {
     const annonce = annonces.find((a) => Number(a.id) === Number(id));

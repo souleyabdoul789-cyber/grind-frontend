@@ -60,27 +60,71 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
           packages: ''
 
-      # Le keystore debug est conservé entre les builds afin que le SHA-1 Google
-      # Android reste stable. Cette clé sert uniquement aux APK de test.
-      - name: Restore Android debug keystore
+      # Migration : on tente d'abord la clef historique du cache, sans jamais en générer une autre.
+      - name: Restore legacy GRIND signing keystore
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: grind-android-debug-keystore-v1
 
-      - name: Ensure stable debug keystore
+      - name: Restore and verify the original signing identity
+        id: signing
         shell: bash
+        env:
+          GRIND_ANDROID_KEYSTORE_BASE64: ${{ secrets.GRIND_ANDROID_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           mkdir -p "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
-            keytool -genkeypair -v \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=GRIND Android Debug,O=G-SOCIETY,C=NE" \
-              -keyalg RSA -keysize 2048 -validity 10000
+          KEYSTORE="$HOME/.android/debug.keystore"
+
+          if [ -n "${GRIND_ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$GRIND_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            echo "source=secret" >> "$GITHUB_OUTPUT"
+            echo "Keystore restauré depuis le secret protégé du dépôt."
+          elif [ -s "$KEYSTORE" ]; then
+            echo "source=cache" >> "$GITHUB_OUTPUT"
+            echo "Ancien keystore restauré depuis le cache GitHub."
+          else
+            echo "::error::Keystore GRIND original introuvable. Aucun nouveau certificat ne sera créé, car il rendrait les mises à jour incompatibles avec les applications déjà installées."
+            echo "::error::Récupère le keystore d'origine depuis le cache/une sauvegarde, puis ajoute son Base64 dans le secret GRIND_ANDROID_KEYSTORE_BASE64. Ne demande pas aux utilisateurs de désinstaller GRIND."
+            exit 1
           fi
+
+          if [ ! -s "$KEYSTORE" ]; then
+            echo "::error::Le keystore restauré est vide ou invalide."
+            exit 1
+          fi
+
+          ACTUAL_SHA1="$(keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android 2>/dev/null | awk -F': ' '/SHA1:|SHA-1:/{print toupper($NF); exit}' | tr -d ':')"
+          EXPECTED_SHA1="3E7D1C39A7F194F91ED311460DE8DC2AB2597CE8"
+          if [ -z "$ACTUAL_SHA1" ] || [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error::Le certificat trouvé ne correspond pas à celui des APK GRIND déjà distribués. SHA-1 attendu : 3E:7D:1C:39:A7:F1:94:F9:1E:D3:11:46:0D:E8:DC:2A:B2:59:7C:E8. Build arrêté pour protéger les installations existantes."
+            exit 1
+          fi
+          echo "SHA-1 du certificat GRIND vérifié : $ACTUAL_SHA1"
+          echo "- ✅ Signature d'origine confirmée : les mises à jour conserveront le certificat des APK 3.0.0/3.0.1." >> "$GITHUB_STEP_SUMMARY"
+
+      # Si le cache historique existe encore, cette étape en crée une sauvegarde chiffrée.
+      # Le fichier privé n'est jamais publié en clair comme artifact.
+      - name: Prepare encrypted signing-key recovery backup
+        id: signing-export
+        if: ${{ steps.signing.outputs.source == 'cache' }}
+        shell: bash
+        env:
+          GRIND_SIGNING_EXPORT_PASSWORD: ${{ secrets.GRIND_SIGNING_EXPORT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GRIND_SIGNING_EXPORT_PASSWORD:-}" ]; then
+            echo "exported=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Pour sauvegarder durablement la clef d'origine, ajoute temporairement le secret GRIND_SIGNING_EXPORT_PASSWORD puis relance ce workflow."
+            exit 0
+          fi
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
+            -in "$HOME/.android/debug.keystore" \
+            -out grind-android-signing-key.enc \
+            -pass env:GRIND_SIGNING_EXPORT_PASSWORD
+          echo "exported=true" >> "$GITHUB_OUTPUT"
+          echo "- 🔐 Une sauvegarde chiffrée du keystore d'origine est jointe comme artifact temporaire." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Android SDK platform 36
         shell: bash
@@ -137,9 +181,8 @@ jobs:
             echo "### GRIND Android debug APK"
             echo "Package Android : com.gsociety.grind"
             echo "Version : $GRIND_VERSION"
-            echo "Le SHA-1 du certificat debug est dans l'artifact android-debug-sha1.txt."
-            echo "Pour Google OAuth Android, créer un client OAuth Android avec ce package et ce SHA-1."
-            echo "Cette clé est réservée aux builds de test, pas à une publication Play Store."
+            echo "Signature : certificat historique GRIND vérifié"
+            echo "Le SHA-1 complet est dans l'artifact android-debug-sha1.txt."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK and OAuth fingerprint
@@ -151,3 +194,12 @@ jobs:
             android-debug-sha1.txt
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload encrypted signing-key backup
+        if: ${{ steps.signing-export.outputs.exported == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: GRIND-Android-Signing-Key-Recovery
+          path: grind-android-signing-key.enc
+          if-no-files-found: error
+          retention-days: 7

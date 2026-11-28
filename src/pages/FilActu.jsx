@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { listerPosts, creerPost, uploaderMedia, uploaderDocument, estGrindEnLigne } from "../api.js";
 import CartePost from "../components/CartePost.jsx";
@@ -34,6 +34,8 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   const [posts, setPosts] = useState(cachePostsInitial);
   const postsActuels = useRef(cachePostsInitial);
   const [chargement, setChargement] = useState(cachePostsInitial.length === 0);
+  const [annoncesVisibles, setAnnoncesVisibles] = useState(false);
+  const notifierVisibiliteAnnonces = useCallback((visible) => setAnnoncesVisibles(Boolean(visible)), []);
   useEffect(() => {
     postsActuels.current = posts;
     try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(-250))); } catch {}
@@ -50,8 +52,8 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
 
   const [fichierBrut, setFichierBrut] = useState(null);
   const [fichiersGalerie, setFichiersGalerie] = useState([]);
-  const [editeurOuvert, setEditeurOuvert] = useState(null); // "video" | null
-  const [fichierFinal, setFichierFinal] = useState(null); // Fichier image original ou vidéo originale
+  const [editeurOuvert, setEditeurOuvert] = useState(null);
+  const [fichierFinal, setFichierFinal] = useState(null);
   const [documentFinal, setDocumentFinal] = useState(null);
   const [documentTitre, setDocumentTitre] = useState("");
   const [etablissementChoisi, setEtablissementChoisi] = useState("");
@@ -124,10 +126,12 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
     const statutApi = event => { if (event.detail?.online) actualiser(); };
     window.addEventListener("online", actualiser);
     window.addEventListener("grind-api-status", statutApi);
+    window.addEventListener("grind-refresh-request", actualiser);
     const intervalle = window.setInterval(actualiser, 45000);
     return () => {
       window.removeEventListener("online", actualiser);
       window.removeEventListener("grind-api-status", statutApi);
+      window.removeEventListener("grind-refresh-request", actualiser);
       window.clearInterval(intervalle);
     };
   }, [filtre, sessionToken, cleCachePosts]);
@@ -309,6 +313,8 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
 
   return (
     <div className="fil-actu">
+      {/* Les communications GRIND sont prioritaires sur le fil ordinaire. */}
+      <BandeauAnnonces sessionToken={sessionToken} onVisibiliteChange={notifierVisibiliteAnnonces} />
       <div className="filtres-fil">
         <button className={filtre === null ? "filtre-actif" : "filtre"} onClick={() => changerFiltre(null)}>
           Tout
@@ -330,9 +336,6 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
           <i className="fa-solid fa-star"></i> Démo
         </button>
       </div>
-
-      {/* Les annonces restent prioritaires dans le fil, mais sous les filtres. */}
-      <BandeauAnnonces sessionToken={sessionToken} />
 
       {editeurOuvert === "video" && (
         <div className="carte-post formulaire-post publication-composer">
@@ -425,7 +428,7 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
       {chargement ? (
         <div className="info"><i className="fa-solid fa-spinner fa-spin"></i> Chargement...</div>
       ) : posts.length === 0 ? (
-        <EtatVide texte="Rien à voir pour l'instant" />
+        annoncesVisibles ? null : <EtatVide texte="Rien à voir pour l'instant" />
       ) : (
         posts.map((post) => (
           <CartePost

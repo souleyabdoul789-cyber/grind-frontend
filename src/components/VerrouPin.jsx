@@ -40,7 +40,7 @@ export default function VerrouPin({ sessionToken, statut, onValide }) {
         <div className="carte carte-pin">
           <div className="logo-grind"><i className="fa-solid fa-brain"></i><span>GRIND</span></div>
           <p>La connexion au serveur GRIND est indisponible pour le moment.</p>
-          <p>GRIND réessaie automatiquement. L'accès hors ligne est autorisé uniquement si le PIN a déjà été confirmé sur cet appareil et si sa période de validité de 48 heures n'est pas terminée.</p>
+          <p>GRIND réessaie automatiquement. Si ton PIN a déjà été confirmé sur cet appareil, tu peux continuer à utiliser tes données locales pendant une coupure. Le serveur revérifiera la sécurité dès que la connexion reviendra.</p>
           <p>Reconnecte-toi à Internet pour confirmer une session qui n'a pas encore de validation PIN locale valide.</p>
           <div className="info" role="status"><span className="grind-spinner" aria-hidden="true" /> Nouvelle tentative automatique…</div>
         </div>
