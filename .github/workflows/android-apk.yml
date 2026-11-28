@@ -111,15 +111,9 @@ jobs:
             echo "source=cache" >> "$GITHUB_OUTPUT"
             echo "Keystore restauré depuis le cache GitHub."
           else
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=GRIND Android Debug,O=G-SOCIETY,C=NE" \
-              -keyalg RSA -keysize 2048 -validity 10000
-            echo "source=generated" >> "$GITHUB_OUTPUT"
-            echo "::warning::Nouvelle clé Android créée : le SHA-1 Google Android sera différent de celui des anciennes APK."
+            echo "::error::Le keystore GRIND connu est introuvable dans le cache et GRIND_ANDROID_KEYSTORE_BASE64 n'est pas configuré."
+            echo "::error::Build arrêté pour éviter de publier une APK signée avec une nouvelle clé incompatible. Restaure le keystore connu avant de relancer."
+            exit 1
           fi
 
           if [ ! -s "$KEYSTORE" ]; then
@@ -155,7 +149,7 @@ jobs:
       # Sauvegarde chiffrée facultative. Le keystore privé n'est jamais publié en clair.
       - name: Prepare encrypted signing-key recovery backup
         id: signing-export
-        if: ${{ steps.signing.outputs.source == 'cache' || steps.signing.outputs.source == 'generated' }}
+        if: ${{ steps.signing.outputs.source == 'cache' }}
         shell: bash
         env:
           GRIND_SIGNING_EXPORT_PASSWORD: ${{ secrets.GRIND_SIGNING_EXPORT_PASSWORD }}
@@ -207,6 +201,7 @@ jobs:
           python3 scripts/configure_android.py
           python3 scripts/configure_android_splash.py
           python3 scripts/configure_android_downloads.py
+          python3 scripts/configure_android_updater.py
           python3 scripts/configure_android_version.py
 
       - name: Build debug APK
@@ -257,4 +252,4 @@ jobs:
           name: GRIND-Android-Signing-Key-Recovery
           path: grind-android-signing-key.enc
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90

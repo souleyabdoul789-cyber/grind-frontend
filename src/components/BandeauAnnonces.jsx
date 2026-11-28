@@ -6,6 +6,7 @@ import LecteurMedia from "./LecteurMedia.jsx";
 import ModaleAnnonce from "./ModaleAnnonce.jsx";
 
 const CLE_MASQUEES = "grind_annonces_masquees";
+const CLE_CACHE_ANNONCES = "grind_annonces_cache_v1";
 
 function lireMasquees() {
   try {
@@ -16,6 +17,16 @@ function lireMasquees() {
   }
 }
 
+function lireCacheAnnonces() {
+  try {
+    const valeur = JSON.parse(localStorage.getItem(CLE_CACHE_ANNONCES) || "null");
+    if (!valeur || !Array.isArray(valeur.annonces)) return [];
+    return valeur.annonces.filter((annonce) => annonce && Number.isFinite(Number(annonce.id)));
+  } catch {
+    return [];
+  }
+}
+
 function libelleAuteur(role) {
   if (role === "annonceur") return "Annonceur habilité";
   if (role === "associe") return "Associé GRIND";
@@ -23,11 +34,17 @@ function libelleAuteur(role) {
 }
 
 export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
-  const [annonces, setAnnonces] = useState([]);
+  const [annonces, setAnnonces] = useState(() => lireCacheAnnonces());
   const [masquees, setMasquees] = useState(() => lireMasquees());
   const [selection, setSelection] = useState(null);
-  const [erreur, setErreur] = useState(false);
+  const [depuisCache, setDepuisCache] = useState(() => lireCacheAnnonces().length > 0);
   const annonceDejaChargee = useRef(false);
+
+  // Les annonces officielles sont globales : un cache partagé entre comptes
+  // permet de conserver les communications déjà reçues pendant une coupure.
+  useEffect(() => {
+    annonceDejaChargee.current = annonces.length > 0;
+  }, []);
 
   // Chargement initial + actualisation après publication, reconnexion,
   // demande manuelle et retour dans l'application.
@@ -37,6 +54,14 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
     let actualisationEnAttente = false;
 
     async function charger() {
+      if (navigator.onLine === false || window.__GRIND_API_ONLINE === false) {
+        if (annonceDejaChargee.current) setDepuisCache(true);
+        return;
+      }
+      if (!sessionToken) {
+        if (annonceDejaChargee.current) setDepuisCache(true);
+        return;
+      }
       if (requeteEnCours) {
         actualisationEnAttente = true;
         return;
@@ -50,11 +75,21 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
           if (!actif) return;
           const liste = Array.isArray(res?.annonces) ? res.annonces : [];
           setAnnonces(liste);
-          annonceDejaChargee.current = true;
-          setErreur(false);
-          setSelection((actuelle) => actuelle ? liste.find((a) => Number(a.id) === Number(actuelle.id)) || null : null);
+          annonceDejaChargee.current = liste.length > 0;
+          setDepuisCache(false);
+          try {
+            localStorage.setItem(CLE_CACHE_ANNONCES, JSON.stringify({
+              annonces: liste,
+              savedAt: Date.now(),
+            }));
+          } catch {
+            // Le fil doit rester utilisable même si le stockage local est plein.
+          }
+          setSelection((actuelle) => actuelle
+            ? liste.find((a) => Number(a.id) === Number(actuelle.id)) || null
+            : null);
         } catch {
-          if (actif && !annonceDejaChargee.current) setErreur(true);
+          if (actif && annonceDejaChargee.current) setDepuisCache(true);
         } finally {
           requeteEnCours = false;
         }
@@ -62,7 +97,13 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
     }
 
     const actualiser = () => { void charger(); };
-    const statutApi = (event) => { if (event.detail?.online) actualiser(); };
+    const horsLigne = () => {
+      if (annonceDejaChargee.current) setDepuisCache(true);
+    };
+    const statutApi = (event) => {
+      if (event.detail?.online) actualiser();
+      else horsLigne();
+    };
     const retourVisible = () => {
       if (document.visibilityState === "visible") actualiser();
     };
@@ -71,6 +112,7 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
     window.addEventListener("grind-annonce-publiee", actualiser);
     window.addEventListener("grind-refresh-request", actualiser);
     window.addEventListener("online", actualiser);
+    window.addEventListener("offline", horsLigne);
     window.addEventListener("grind-api-status", statutApi);
     document.addEventListener("visibilitychange", retourVisible);
     const intervalle = window.setInterval(actualiser, 45000);
@@ -80,6 +122,7 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
       window.removeEventListener("grind-annonce-publiee", actualiser);
       window.removeEventListener("grind-refresh-request", actualiser);
       window.removeEventListener("online", actualiser);
+      window.removeEventListener("offline", horsLigne);
       window.removeEventListener("grind-api-status", statutApi);
       document.removeEventListener("visibilitychange", retourVisible);
       window.clearInterval(intervalle);
@@ -107,7 +150,7 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
     if (selection && Number(selection.id) === Number(id)) setSelection(null);
   }
 
-  if (erreur || visibles.length === 0) return null;
+  if (visibles.length === 0) return null;
 
   return (
     <section className="bandeau-annonces grind-annonces-section" aria-label="Annonces GRIND">
@@ -121,7 +164,10 @@ export default function BandeauAnnonces({ sessionToken, onVisibiliteChange }) {
             <i className="fa-solid fa-check" aria-hidden="true" />
           </span>
         </div>
-        <span className="grind-annonces-heading-tag">À LA UNE</span>
+        <span className="grind-annonces-heading-meta">
+          {depuisCache && <small className="grind-annonces-hors-ligne">Hors ligne · annonces enregistrées</small>}
+          <span className="grind-annonces-heading-tag">À LA UNE</span>
+        </span>
       </div>
 
       <div className="grind-annonces-liste">

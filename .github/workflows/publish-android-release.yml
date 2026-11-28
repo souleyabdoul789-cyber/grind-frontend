@@ -1,0 +1,153 @@
+name: Publish GRIND Android Release
+
+on:
+  workflow_run:
+    workflows:
+      - Build GRIND Android APK
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: grind-android-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish APK and update manifest
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'schedule' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout the exact source commit that built the APK
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Read application version
+        id: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          VERSION_CODE="$(node -e "const [a,b,c] = '$VERSION'.split('.').map(Number); process.stdout.write(String(a*10000+b*100+c))")"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Download APK artifact from the completed build
+        uses: actions/download-artifact@v4
+        with:
+          name: GRIND-Android-Debug-${{ steps.app.outputs.version }}
+          path: artifact
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Prepare APK and its release manifest
+        id: prepare
+        shell: bash
+        env:
+          GRIND_VERSION: ${{ steps.app.outputs.version }}
+          GRIND_VERSION_CODE: ${{ steps.app.outputs.version_code }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          APK_SOURCE="$(find artifact -type f -name 'app-debug.apk' -print -quit)"
+          SHA1_SOURCE="$(find artifact -type f -name 'android-debug-sha1.txt' -print -quit)"
+          if [ -z "$APK_SOURCE" ] || [ -z "$SHA1_SOURCE" ]; then
+            echo "::error::L'artifact de build ne contient pas l'APK ou le fichier SHA-1."
+            exit 1
+          fi
+
+          cp "$APK_SOURCE" GRIND.apk
+          cp "$SHA1_SOURCE" android-debug-sha1.txt
+
+          APK_SHA256="$(sha256sum GRIND.apk | awk '{print tolower($1)}')"
+          APK_SIZE="$(stat -c '%s' GRIND.apk)"
+          RELEASE_TAG="grind-${GRIND_VERSION}-${SOURCE_SHA:0:12}"
+          export APK_SHA256 APK_SIZE RELEASE_TAG
+
+          python3 - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          version = os.environ["GRIND_VERSION"]
+          payload = {
+              "platform": "android",
+              "packageName": "com.gsociety.grind",
+              "version": version,
+              "versionCode": int(os.environ["GRIND_VERSION_CODE"]),
+              "downloadUrl": "https://github.com/souleyabdoul789-cyber/grind-frontend/releases/latest/download/GRIND.apk",
+              "sha256": os.environ["APK_SHA256"],
+              "sizeBytes": int(os.environ["APK_SIZE"]),
+              "releaseTag": os.environ["RELEASE_TAG"],
+              "generatedAt": datetime.now(timezone.utc).isoformat(),
+              "releaseNotes": [
+                  "Téléchargement et installation de GRIND directement dans l'application.",
+                  "Détection des modifications de l'APK par empreinte SHA-256, même sans changement de version.",
+                  "Reprise de l'installation depuis le fichier conservé sur l'appareil.",
+                  "Annonces officielles disponibles hors ligne après leur première synchronisation.",
+              ],
+          }
+          Path("public/grind-update.json").write_text(
+              json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+          {
+            echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+            echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+            echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish the APK as the latest GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_TAG: ${{ steps.prepare.outputs.release_tag }}
+          GRIND_VERSION: ${{ steps.app.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          # Ne jamais remettre en ligne un ancien build si main a déjà avancé.
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha')"
+          if [ "$MAIN_SHA" != "$SOURCE_SHA" ]; then
+            echo "::notice::Publication ignorée : un commit plus récent est déjà présent sur main."
+            exit 0
+          fi
+
+          NOTES_FILE="$(mktemp)"
+          printf 'Version GRIND %s\n\nAPK compilée depuis le commit %s.\nEmpreinte SHA-256 : %s\n' \
+            "$GRIND_VERSION" "$SOURCE_SHA" "${{ steps.prepare.outputs.apk_sha256 }}" > "$NOTES_FILE"
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" GRIND.apk android-debug-sha1.txt public/grind-update.json --clobber
+            gh release edit "$RELEASE_TAG" --title "GRIND ${GRIND_VERSION}" --notes-file "$NOTES_FILE" --latest
+          else
+            gh release create "$RELEASE_TAG" \
+              GRIND.apk android-debug-sha1.txt public/grind-update.json \
+              --title "GRIND ${GRIND_VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --target "$SOURCE_SHA" \
+              --latest
+          fi
+          rm -f "$NOTES_FILE"
+
+          # Le manifeste source est actualisé après la publication des assets.
+          CONTENT_B64="$(base64 -w0 public/grind-update.json)"
+          FILE_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/contents/public/grind-update.json?ref=main" --jq '.sha')"
+          gh api --method PUT "repos/${GITHUB_REPOSITORY}/contents/public/grind-update.json" \
+            --field message="chore(release): actualiser le manifeste GRIND ${GRIND_VERSION}" \
+            --field branch="main" \
+            --field sha="$FILE_SHA" \
+            --field content="$CONTENT_B64" >/dev/null
+
+          echo "Release $RELEASE_TAG publiée et manifeste actualisé."

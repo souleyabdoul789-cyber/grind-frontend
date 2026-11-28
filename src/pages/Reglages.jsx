@@ -3,52 +3,8 @@ import ContactSupport from "../components/ContactSupport.jsx";
 import AideGrind from "../components/AideGrind.jsx";
 import { useState, useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
-import { App as CapacitorApp } from "@capacitor/app";
-import { Browser } from "@capacitor/browser";
 import { obtenirMonProfil, modifierIdentite } from "../api.js";
 import "../reglages-extra.css";
-
-const VERSION_DISTANTE_URL = "https://raw.githubusercontent.com/souleyabdoul789-cyber/grind-frontend/main/public/grind-update.json";
-const DELAI_VERIFICATION_MAJ = 12000;
-const URL_APK_SECOURS = "https://www.mediafire.com/file/ynfql3kz04yb5wq/GRIND.apk/file";
-
-function comparerVersions(a, b) {
-  const parse = (version) => {
-    if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) return null;
-    const parties = version.split(".").map(Number);
-    return parties.every((partie) => Number.isSafeInteger(partie) && partie >= 0) ? parties : null;
-  };
-  const gauche = parse(a);
-  const droite = parse(b);
-  if (!gauche || !droite) return null;
-  for (let i = 0; i < 3; i += 1) {
-    if (gauche[i] > droite[i]) return 1;
-    if (gauche[i] < droite[i]) return -1;
-  }
-  return 0;
-}
-
-function validerManifesteMiseAJour(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data) || data.platform !== "android") {
-    throw new Error("Le manifeste de mise à jour Android est invalide.");
-  }
-  if (comparerVersions(data.version, "0.0.0") === null) {
-    throw new Error("La version publiée dans le manifeste est invalide.");
-  }
-  const lien = new URL(data.downloadUrl || URL_APK_SECOURS);
-  const domaineAutorise = lien.protocol === "https:" &&
-    (lien.hostname === "mediafire.com" || lien.hostname.endsWith(".mediafire.com"));
-  if (!domaineAutorise || !lien.pathname.startsWith("/file/")) {
-    throw new Error("Le lien de téléchargement publié n'est pas autorisé.");
-  }
-  return {
-    version: data.version,
-    downloadUrl: lien.href,
-    releaseNotes: Array.isArray(data.releaseNotes)
-      ? data.releaseNotes.filter((note) => typeof note === "string").slice(0, 8)
-      : [],
-  };
-}
 
 export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
   const [prenom, setPrenom] = useState("");
@@ -60,9 +16,7 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
   const [cguOuvertes, setCguOuvertes] = useState(false);
   const [contactOuvert, setContactOuvert] = useState(false);
   const [aideOuverte, setAideOuverte] = useState(false);
-  const [versionInstallee, setVersionInstallee] = useState("");
-  const [etatMaj, setEtatMaj] = useState({ statut: "idle", message: "", version: null, lien: null, notes: [] });
-  const [ouvertureApk, setOuvertureApk] = useState(false);
+  const [messageMiseAJour, setMessageMiseAJour] = useState("");
   const estAndroid = Capacitor.getPlatform() === "android";
 
   useEffect(() => {
@@ -83,81 +37,17 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
   }, [sessionToken]);
 
   useEffect(() => {
-    if (!estAndroid) return undefined;
-    let actif = true;
-    CapacitorApp.getInfo()
-      .then((info) => {
-        if (actif) setVersionInstallee(typeof info.version === "string" ? info.version : "");
-      })
-      .catch(() => {
-        if (actif) setVersionInstallee("");
-      });
-    return () => { actif = false; };
-  }, [estAndroid]);
+    const recevoirEtatMiseAJour = (event) => {
+      const texte = String(event.detail?.message || "");
+      if (texte) setMessageMiseAJour(texte);
+    };
+    window.addEventListener("grind-update-status", recevoirEtatMiseAJour);
+    return () => window.removeEventListener("grind-update-status", recevoirEtatMiseAJour);
+  }, []);
 
-  async function verifierMiseAJour() {
-    if (!estAndroid || etatMaj.statut === "checking") return;
-    setEtatMaj({ statut: "checking", message: "Vérification de la version publiée…", version: null, lien: null, notes: [] });
-    const controleur = new AbortController();
-    const delai = window.setTimeout(() => controleur.abort(), DELAI_VERIFICATION_MAJ);
-    try {
-      const separateur = VERSION_DISTANTE_URL.includes("?") ? "&" : "?";
-      const reponse = await fetch(`${VERSION_DISTANTE_URL}${separateur}t=${Date.now()}`, {
-        method: "GET",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-        signal: controleur.signal,
-      });
-      if (!reponse.ok) throw new Error(`Le service de version a répondu HTTP ${reponse.status}.`);
-      const manifeste = validerManifesteMiseAJour(await reponse.json());
-      const comparaison = comparerVersions(manifeste.version, versionInstallee);
-      if (comparaison === null) throw new Error("Impossible de lire la version installée sur cet appareil.");
-      if (comparaison > 0) {
-        setEtatMaj({
-          statut: "available",
-          message: `Une nouvelle version de GRIND est disponible : ${manifeste.version}.`,
-          version: manifeste.version,
-          lien: manifeste.downloadUrl,
-          notes: manifeste.releaseNotes,
-        });
-      } else if (comparaison === 0) {
-        setEtatMaj({
-          statut: "current",
-          message: `GRIND est à jour (version ${versionInstallee}).`,
-          version: manifeste.version,
-          lien: null,
-          notes: [],
-        });
-      } else {
-        setEtatMaj({
-          statut: "notice",
-          message: `Les informations de mise à jour ne sont pas synchronisées : cette application est en version ${versionInstallee}, tandis que le catalogue référence ${manifeste.version}. La vérification sera disponible après actualisation du catalogue.`,
-          version: manifeste.version,
-          lien: null,
-          notes: [],
-        });
-      }
-    } catch (erreur) {
-      const message = erreur?.name === "AbortError"
-        ? "La vérification a dépassé le délai autorisé. Réessaie lorsque la connexion est stable."
-        : erreur.message || "Impossible de vérifier les mises à jour.";
-      setEtatMaj({ statut: "error", message, version: null, lien: null, notes: [] });
-    } finally {
-      window.clearTimeout(delai);
-    }
-  }
-
-  async function ouvrirTelechargementApk() {
-    if (!estAndroid || !etatMaj.lien || ouvertureApk) return;
-    setOuvertureApk(true);
-    try {
-      await Browser.open({ url: etatMaj.lien, presentationStyle: "popover" });
-    } catch {
-      // Repli natif : Android ouvre le lien dans le navigateur disponible.
-      window.location.assign(etatMaj.lien);
-    } finally {
-      setOuvertureApk(false);
-    }
+  function verifierMiseAJour() {
+    setMessageMiseAJour("Vérification des mises à jour demandée…");
+    window.dispatchEvent(new Event("grind-check-updates"));
   }
 
   async function enregistrerIdentite(e) {
@@ -269,24 +159,15 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
             <span className="grind-update-icon"><i className="fa-solid fa-arrow-rotate-right" aria-hidden="true" /></span>
             <div>
               <h3 id="grind-update-title">Mise à jour de GRIND</h3>
-              <p>Version installée : {versionInstallee || "lecture en cours…"}</p>
+              <p>Détection automatique des nouvelles versions et des fichiers modifiés.</p>
             </div>
           </div>
-          <button type="button" className="grind-update-check" onClick={verifierMiseAJour} disabled={!versionInstallee || etatMaj.statut === "checking"}>
-            <i className={`fa-solid ${etatMaj.statut === "checking" ? "fa-spinner fa-spin" : "fa-rotate"}`} aria-hidden="true" />
-            {etatMaj.statut === "checking" ? "Vérification…" : "Vérifier les mises à jour"}
+          <button type="button" className="grind-update-check" onClick={verifierMiseAJour}>
+            <i className="fa-solid fa-rotate" aria-hidden="true" />
+            Vérifier les mises à jour
           </button>
-          {etatMaj.message && <p className={`grind-update-status ${etatMaj.statut === "error" ? "error" : etatMaj.statut === "current" ? "success" : etatMaj.statut === "notice" ? "notice" : ""}`} role="status">{etatMaj.message}</p>}
-          {etatMaj.statut === "available" && (
-            <>
-              {etatMaj.notes.length > 0 && <ul className="grind-update-notes">{etatMaj.notes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}</ul>}
-              <button type="button" className="grind-update-download" onClick={ouvrirTelechargementApk} disabled={ouvertureApk}>
-                <i className={`fa-solid ${ouvertureApk ? "fa-spinner fa-spin" : "fa-download"}`} aria-hidden="true" />
-                {ouvertureApk ? "Ouverture du téléchargement…" : `Télécharger GRIND ${etatMaj.version}`}
-              </button>
-              <small className="grind-update-note">Android demandera de confirmer l'installation du fichier APK. GRIND ne s'installe pas en silence.</small>
-            </>
-          )}
+          {messageMiseAJour && <p className="grind-update-status" role="status">{messageMiseAJour}</p>}
+          <small className="grind-update-note">Le téléchargement, sa vérification et la reprise de l'installation se font directement dans GRIND.</small>
         </section>
       )}
 

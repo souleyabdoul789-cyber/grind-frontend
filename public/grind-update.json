@@ -1,11 +1,15 @@
 {
-  "version": "2.10.18",
-  "downloadUrl": "https://www.mediafire.com/file/ynfql3kz04yb5wq/GRIND.apk/file",
   "platform": "android",
+  "packageName": "com.gsociety.grind",
+  "version": "3.0.2",
+  "versionCode": 30002,
+  "downloadUrl": "https://github.com/souleyabdoul789-cyber/grind-frontend/releases/latest/download/GRIND.apk",
+  "sha256": "",
+  "sizeBytes": 0,
+  "releaseTag": "",
   "releaseNotes": [
-    "Ajout d'un centre d'aide détaillé dans les paramètres.",
-    "Ajout de la vérification des mises à jour Android depuis les paramètres.",
-    "Amélioration de la reprise hors ligne avec revalidation de session en arrière-plan.",
-    "Amélioration des connaissances et de la disponibilité de l'assistant d'aide GRIND."
+    "Téléchargement et installation directement dans GRIND.",
+    "Détection des modifications de l'APK par SHA-256.",
+    "Annonces officielles conservées hors ligne après synchronisation."
   ]
 }

@@ -1,0 +1,218 @@
+/* Gestionnaire de mise à jour intégré GRIND */
+.grind-maj-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(25, 22, 18, .46);
+  backdrop-filter: blur(5px);
+}
+
+.grind-maj-dialogue {
+  width: min(100%, 430px);
+  max-height: min(82vh, 680px);
+  overflow-y: auto;
+  padding: 24px 21px 20px;
+  border: 1px solid rgba(105, 78, 49, .16);
+  border-radius: 22px;
+  background: #f8f5ef;
+  color: #342d25;
+  box-shadow: 0 22px 70px rgba(31, 25, 18, .24);
+}
+
+.grind-maj-dialogue-icone {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+  border-radius: 15px;
+  background: #eee5d8;
+  color: #785b3c;
+  font-size: 19px;
+}
+
+.grind-maj-surtitre {
+  margin: 0 0 7px;
+  color: #90795d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.grind-maj-dialogue h2 {
+  margin: 0;
+  color: #302820;
+  font-size: 21px;
+  line-height: 1.25;
+}
+
+.grind-maj-description,
+.grind-maj-avertissement {
+  margin: 12px 0 0;
+  color: #766b5d;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.grind-maj-notes {
+  display: grid;
+  gap: 8px;
+  margin: 17px 0 0;
+  padding-left: 19px;
+  color: #50463a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.grind-maj-avertissement {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #efe9df;
+}
+
+.grind-maj-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.grind-maj-actions button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.grind-maj-plus-tard {
+  flex: 0 0 auto;
+  background: #eee8de;
+  color: #625644;
+}
+
+.grind-maj-confirmer {
+  flex: 1;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  background: #71583b;
+  color: #fffaf3;
+}
+
+.grind-maj-confirmer:disabled {
+  opacity: .6;
+}
+
+.grind-maj-flottant {
+  position: fixed;
+  z-index: 11990;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #71583b;
+  color: #fffaf3;
+  box-shadow: 0 6px 22px rgba(66, 48, 29, .3);
+}
+
+.grind-maj-flottant.pret {
+  animation: grind-maj-apparition .22s ease-out;
+}
+
+.grind-maj-flottant:disabled {
+  opacity: 1;
+}
+
+.grind-maj-anneau {
+  position: absolute;
+  inset: 4px;
+  width: 50px;
+  height: 50px;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+.grind-maj-anneau circle {
+  fill: none;
+  stroke-width: 2.8;
+}
+
+.grind-maj-anneau-fond {
+  stroke: rgba(255, 250, 243, .25);
+}
+
+.grind-maj-anneau-progression {
+  stroke: #fffaf3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset .16s linear;
+}
+
+.grind-maj-flottant-icone {
+  position: relative;
+  z-index: 1;
+  font-size: 18px;
+}
+
+.grind-maj-message {
+  position: fixed;
+  z-index: 11980;
+  left: 14px;
+  right: 88px;
+  bottom: calc(93px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid rgba(105, 78, 49, .14);
+  border-radius: 13px;
+  background: #f8f5ef;
+  color: #514434;
+  box-shadow: 0 5px 18px rgba(31, 25, 18, .12);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.grind-maj-message.erreur {
+  background: #fff5f1;
+  color: #8c3d2d;
+}
+
+.grind-maj-message button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+}
+
+.grind-maj-version-cachee {
+  display: none;
+}
+
+.grind-annonces-heading-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.grind-annonces-hors-ligne {
+  color: #85735d;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+@keyframes grind-maj-apparition {
+  from { transform: translateY(8px) scale(.92); opacity: .5; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
