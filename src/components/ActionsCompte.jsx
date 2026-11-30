@@ -6,16 +6,14 @@ import { bloquerCompte, debloquerCompte } from "../api.js";
 import { chargerBloques, estBloque, memoriserBlocage } from "../blocages.js";
 
 /**
- * ActionsCompte — le menu « ⋮ » d'un compte (jamais affiché sur son propre compte).
- *  - Signaler le compte
- *  - Ne plus voir ses contenus / Réafficher ses contenus
- * « extras » permet d'ajouter des actions propres au contexte (ex. « Signaler ce post »).
- * Chaque action qui passe par le serveur affiche la mascotte de chargement pendant le traitement.
+ * ActionsCompte — actions de signalement et de filtrage d'un compte ou d'une publication.
+ * Les libellés restent accessibles par le lecteur d'écran et le survol ; l'interface
+ * affiche uniquement les icônes pour conserver un menu court sur mobile.
  */
 export default function ActionsCompte({ sessionToken, username, extras = [], direction = "bas", onChange }) {
   const [bloque, setBloque] = useState(estBloque(username));
   const [signalement, setSignalement] = useState(false);
-  const [traitement, setTraitement] = useState(null); // { etat: "cours" | "fait" | "erreur", texte, annulable? }
+  const [traitement, setTraitement] = useState(null);
 
   useEffect(() => {
     let actif = true;
@@ -64,7 +62,7 @@ export default function ActionsCompte({ sessionToken, username, extras = [], dir
 
   return (
     <>
-      <MenuTroisPoints actions={actions} direction={direction} />
+      <MenuTroisPoints actions={actions} direction={direction} compact />
 
       {signalement && (
         <ModaleSignalement

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Notifications from "./Notifications.jsx";
 import MenuPrincipal from "./MenuPrincipal.jsx";
+import RechercheFil from "./RechercheFil.jsx";
 import { listerPosts, listerAnnonces, estGrindEnLigne } from "../api.js";
 
 const CLE_RECONNEXION_A_VERIFIER = "grind_reconnexion_a_verifier";
@@ -182,6 +183,7 @@ export default function BarreNav({ sessionToken, monUsername, ongletActif, onCha
         )}
 
         <div className="barre-nav-droite">
+          <RechercheFil sessionToken={sessionToken} />
           <Notifications sessionToken={sessionToken} />
           <MenuPrincipal
             sessionToken={sessionToken}

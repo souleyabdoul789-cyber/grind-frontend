@@ -20,6 +20,7 @@ import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -180,71 +181,114 @@ public class GrindUpdaterPlugin extends Plugin {
                     throw new Exception("L'ancien APK temporaire n'a pas pu être remplacé.");
                 }
 
-                URL current = source;
-                int status = 0;
-                for (int redirect = 0; redirect <= 5; redirect++) {
-                    connection = (HttpURLConnection) current.openConnection();
-                    connection.setRequestMethod("GET");
-                    connection.setConnectTimeout(20000);
-                    connection.setReadTimeout(60000);
-                    connection.setInstanceFollowRedirects(false);
-                    connection.setRequestProperty("Accept-Encoding", "identity");
-                    connection.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream");
-                    connection.setRequestProperty("User-Agent", "GRIND-Android-Updater/1.0");
-                    status = connection.getResponseCode();
-
-                    if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) break;
-
-                    String location = connection.getHeaderField("Location");
-                    connection.disconnect();
-                    connection = null;
-                    if (redirect == 5 || location == null || location.trim().isEmpty()) {
-                        throw new Exception("Le serveur GitHub a renvoyé trop de redirections.");
-                    }
-                    URL destination = new URL(current, location);
-                    if (!destinationAutorisee(source, destination)) {
-                        throw new Exception("GitHub a redirigé le téléchargement vers un domaine inattendu.");
-                    }
-                    current = destination;
-                }
-
-                if (status < 200 || status >= 300 || connection == null) {
-                    throw new Exception(status == 404
-                        ? "L'APK n'est pas encore disponible dans la Release."
-                        : "Le téléchargement GitHub a échoué (HTTP " + status + ").");
-                }
-
-                long contentLength = connection.getContentLengthLong();
-                if (contentLength > maxBytes || (contentLength > 0 && contentLength != expectedSize)) {
-                    throw new Exception("La taille reçue ne correspond pas à celle publiée dans le catalogue.");
-                }
-
-                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                String actualSha = null;
                 long received = 0L;
-                long total = contentLength > 0 ? contentLength : expectedSize;
                 byte[] buffer = new byte[32768];
 
-                try (InputStream input = new BufferedInputStream(connection.getInputStream());
-                     OutputStream output = new BufferedOutputStream(new FileOutputStream(partial, false))) {
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        received += count;
-                        if (received > maxBytes || received > expectedSize) {
-                            throw new Exception("L'APK dépasse la taille autorisée.");
+                // Une coupure de transfert ne condamne pas immédiatement la mise à jour :
+                // on recommence proprement jusqu'à trois fois. La taille réelle et le SHA-256
+                // restent obligatoires avant de conserver l'APK.
+                for (int tentative = 1; tentative <= 3; tentative++) {
+                    if (connection != null) {
+                        connection.disconnect();
+                        connection = null;
+                    }
+                    if (partial.exists() && !partial.delete()) {
+                        throw new Exception("Le fichier temporaire incomplet n'a pas pu être remplacé.");
+                    }
+
+                    try {
+                        URL current = source;
+                        int status = 0;
+                        for (int redirect = 0; redirect <= 5; redirect++) {
+                            connection = (HttpURLConnection) current.openConnection();
+                            connection.setRequestMethod("GET");
+                            connection.setConnectTimeout(20000);
+                            connection.setReadTimeout(60000);
+                            connection.setInstanceFollowRedirects(false);
+                            connection.setRequestProperty("Accept-Encoding", "identity");
+                            connection.setRequestProperty("Accept", "application/vnd.android.package-archive, application/octet-stream");
+                            connection.setRequestProperty("User-Agent", "GRIND-Android-Updater/1.0");
+                            status = connection.getResponseCode();
+
+                            if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) break;
+
+                            String location = connection.getHeaderField("Location");
+                            connection.disconnect();
+                            connection = null;
+                            if (redirect == 5 || location == null || location.trim().isEmpty()) {
+                                throw new Exception("Le serveur GitHub a renvoyé trop de redirections.");
+                            }
+                            URL destination = new URL(current, location);
+                            if (!destinationAutorisee(source, destination)) {
+                                throw new Exception("GitHub a redirigé le téléchargement vers un domaine inattendu.");
+                            }
+                            current = destination;
                         }
-                        output.write(buffer, 0, count);
-                        digest.update(buffer, 0, count);
-                        int percent = total > 0 ? (int) Math.min(99L, (received * 100L) / total) : -1;
-                        envoyerProgression(requestId, received, total, percent);
+
+                        if (status < 200 || status >= 300 || connection == null) {
+                            throw new Exception(status == 404
+                                ? "L'APK n'est pas encore disponible dans la Release."
+                                : "Le téléchargement GitHub a échoué (HTTP " + status + ").");
+                        }
+
+                        // Content-Length est un indice de transport, pas la taille de référence.
+                        // Certains CDN/proxies renvoient une valeur absente ou différente du flux décodé.
+                        // La taille réellement reçue et le SHA-256 du manifeste restent les contrôles d'intégrité.
+                        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                        received = 0L;
+                        long total = expectedSize;
+
+                        try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                             OutputStream output = new BufferedOutputStream(new FileOutputStream(partial, false))) {
+                            int count;
+                            while ((count = input.read(buffer)) != -1) {
+                                received += count;
+                                if (received > maxBytes || received > expectedSize) {
+                                    throw new Exception("L'APK dépasse la taille autorisée.");
+                                }
+                                output.write(buffer, 0, count);
+                                digest.update(buffer, 0, count);
+                                int percent = total > 0 ? (int) Math.min(99L, (received * 100L) / total) : -1;
+                                envoyerProgression(requestId, received, total, percent);
+                            }
+                        }
+
+                        if (received != expectedSize) {
+                            throw new IOException("Le flux téléchargé est incomplet : nouvelle tentative automatique.");
+                        }
+                        actualSha = toHex(digest.digest());
+                        if (!expectedSha.equals(actualSha)) {
+                            throw new IOException("L'empreinte reçue est incorrecte : nouvelle tentative automatique.");
+                        }
+                        break;
+                    } catch (IOException transferError) {
+                        if (connection != null) {
+                            connection.disconnect();
+                            connection = null;
+                        }
+                        if (partial.exists() && !partial.delete()) {
+                            throw new Exception("Le transfert a échoué et le fichier temporaire ne peut pas être nettoyé.", transferError);
+                        }
+                        if (tentative == 3) {
+                            throw new Exception("Le téléchargement n'a pas abouti après trois tentatives. Vérifie la connexion puis réessaie.", transferError);
+                        }
+                        try {
+                            Thread.sleep(700L * tentative);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new Exception("Le téléchargement a été interrompu.", interrupted);
+                        }
+                    } finally {
+                        if (connection != null) {
+                            connection.disconnect();
+                            connection = null;
+                        }
                     }
                 }
 
-                if (received != expectedSize) {
-                    throw new Exception("Le téléchargement est incomplet : la taille du fichier ne correspond pas.");
-                }
-                String actualSha = toHex(digest.digest());
-                if (!expectedSha.equals(actualSha)) {
-                    throw new Exception("La vérification SHA-256 a échoué. L'APK n'a pas été conservé.");
+                if (actualSha == null || received != expectedSize) {
+                    throw new Exception("L'APK n'a pas passé les contrôles de taille et d'intégrité.");
                 }
                 if (!partial.renameTo(target)) {
                     try (InputStream input = new FileInputStream(partial);

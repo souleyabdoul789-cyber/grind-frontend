@@ -12,7 +12,9 @@ import {
 
 const MANIFESTE_URL = "https://raw.githubusercontent.com/souleyabdoul789-cyber/grind-frontend/main/public/grind-update.json";
 const CLE_APK_EN_ATTENTE = "grind_update_pending_v1";
+// La clé est conservée pour migrer les anciennes installations qui stockaient seulement le SHA.
 const CLE_MAJ_IGNOREE = "grind_update_dismissed_sha256";
+const DELAI_REPORT_MAJ = 24 * 60 * 60 * 1000;
 const DELAI_VERIFICATION = 15000;
 const MAX_APK_BYTES = 200 * 1024 * 1024;
 
@@ -81,6 +83,43 @@ function lireMiseAJourEnAttente() {
   }
 }
 
+function lireReportMiseAJour(sha256) {
+  try {
+    const brut = localStorage.getItem(CLE_MAJ_IGNOREE);
+    if (!brut) return null;
+
+    let valeur;
+    try {
+      valeur = JSON.parse(brut);
+    } catch {
+      // Compatibilité avec l'ancienne préférence qui mémorisait uniquement le SHA.
+      if (brut.toLowerCase() !== sha256.toLowerCase()) return null;
+      valeur = { sha256: brut.toLowerCase(), jusqua: Date.now() + DELAI_REPORT_MAJ };
+      localStorage.setItem(CLE_MAJ_IGNOREE, JSON.stringify(valeur));
+    }
+
+    if (!valeur || String(valeur.sha256 || "").toLowerCase() !== sha256.toLowerCase()) return null;
+    const jusqua = Number(valeur.jusqua);
+    if (!Number.isFinite(jusqua)) {
+      localStorage.removeItem(CLE_MAJ_IGNOREE);
+      return null;
+    }
+    if (jusqua <= Date.now()) {
+      localStorage.removeItem(CLE_MAJ_IGNOREE);
+      return null;
+    }
+    return { sha256: sha256.toLowerCase(), jusqua };
+  } catch {
+    return null;
+  }
+}
+
+function enregistrerReportMiseAJour(sha256) {
+  const jusqua = Date.now() + DELAI_REPORT_MAJ;
+  localStorage.setItem(CLE_MAJ_IGNOREE, JSON.stringify({ sha256: sha256.toLowerCase(), jusqua }));
+  return jusqua;
+}
+
 function formaterTaille(octets) {
   const taille = Number(octets || 0);
   if (!taille) return "";
@@ -101,6 +140,7 @@ export default function MiseAJourGrind() {
   const requestIdRef = useRef("");
   const manifesteRef = useRef(null);
   const installeurOccupeRef = useRef(false);
+  const rappelRef = useRef(null);
 
   function signaler(texte, estErreur = false) {
     setMessage(texte);
@@ -108,6 +148,27 @@ export default function MiseAJourGrind() {
     window.dispatchEvent(new CustomEvent("grind-update-status", {
       detail: { message: texte, error: estErreur },
     }));
+  }
+
+  function annulerRappel() {
+    if (rappelRef.current !== null) {
+      window.clearTimeout(rappelRef.current);
+      rappelRef.current = null;
+    }
+  }
+
+  function programmerRappel(jusqua) {
+    annulerRappel();
+    const restant = Math.max(0, Number(jusqua) - Date.now());
+    if (!Number.isFinite(restant)) return;
+    rappelRef.current = window.setTimeout(() => {
+      rappelRef.current = null;
+      if (verificationRef.current) {
+        programmerRappel(Date.now() + 5000);
+        return;
+      }
+      void verifierMiseAJour(false);
+    }, Math.min(restant, 2147480000));
   }
 
   async function restaurerTelechargement(infoInstallee) {
@@ -120,6 +181,8 @@ export default function MiseAJourGrind() {
     if (String(infoInstallee?.sha256 || "").toLowerCase() === String(attente.sha256).toLowerCase()) {
       await supprimerApkGrindEnCache().catch(() => {});
       localStorage.removeItem(CLE_APK_EN_ATTENTE);
+      localStorage.removeItem(CLE_MAJ_IGNOREE);
+      annulerRappel();
       setApkEnCache(false);
       setProgression(0);
       signaler(`GRIND ${attente.version || ""} est installé. Le fichier temporaire a été supprimé.`);
@@ -195,6 +258,8 @@ export default function MiseAJourGrind() {
           localStorage.removeItem(CLE_APK_EN_ATTENTE);
           setApkEnCache(false);
         }
+        localStorage.removeItem(CLE_MAJ_IGNOREE);
+        annulerRappel();
         setManifeste(nouveauManifeste);
         manifesteRef.current = nouveauManifeste;
         setDialogueOuvert(false);
@@ -227,9 +292,21 @@ export default function MiseAJourGrind() {
       }
 
       setApkEnCache(false);
+      const report = lireReportMiseAJour(nouveauManifeste.sha256);
+      if (!force && report) {
+        setDialogueOuvert(false);
+        setMessage("");
+        setErreur(false);
+        programmerRappel(report.jusqua);
+        return;
+      }
+
+      if (force) {
+        localStorage.removeItem(CLE_MAJ_IGNOREE);
+        annulerRappel();
+      }
       signaler(`Une mise à jour de GRIND ${nouveauManifeste.version} est disponible.`);
-      const dejaIgnoree = localStorage.getItem(CLE_MAJ_IGNOREE) === nouveauManifeste.sha256;
-      if (force || !dejaIgnoree) setDialogueOuvert(true);
+      setDialogueOuvert(true);
     } catch (error) {
       const texte = error?.name === "AbortError"
         ? "La vérification de GRIND a dépassé le délai autorisé."
@@ -261,6 +338,8 @@ export default function MiseAJourGrind() {
     const cible = manifesteRef.current;
     if (!cible || telechargementEnCours) return;
     setDialogueOuvert(false);
+    annulerRappel();
+    localStorage.removeItem(CLE_MAJ_IGNOREE);
     setTelechargementEnCours(true);
     setProgression(0);
     setErreur(false);
@@ -292,6 +371,15 @@ export default function MiseAJourGrind() {
       setTelechargementEnCours(false);
       requestIdRef.current = "";
     }
+  }
+
+  function reporterMiseAJour() {
+    if (!manifesteRef.current?.sha256) return;
+    const jusqua = enregistrerReportMiseAJour(manifesteRef.current.sha256);
+    setDialogueOuvert(false);
+    setMessage("");
+    setErreur(false);
+    programmerRappel(jusqua);
   }
 
   useEffect(() => {
@@ -333,6 +421,7 @@ export default function MiseAJourGrind() {
       actif = false;
       window.clearTimeout(initial);
       window.clearInterval(intervalle);
+      annulerRappel();
       window.removeEventListener("grind-check-updates", lancerVerificationManuelle);
       window.removeEventListener("online", reprendre);
       document.removeEventListener("visibilitychange", reprendre);
@@ -353,30 +442,21 @@ export default function MiseAJourGrind() {
       {dialogueOuvert && manifeste && (
         <div className="grind-maj-voile" role="presentation">
           <section className="grind-maj-dialogue" role="dialog" aria-modal="true" aria-labelledby="grind-maj-titre">
-            <div className="grind-maj-dialogue-icone"><i className="fa-solid fa-arrow-down-to-line" aria-hidden="true" /></div>
-            <p className="grind-maj-surtitre">G-SOCIETY · MISE À JOUR</p>
-            <h2 id="grind-maj-titre">GRIND {manifeste.version} est disponible</h2>
+            <div className="grind-maj-dialogue-icone" aria-hidden="true">
+              <i className="fa-solid fa-brain" />
+            </div>
+            <p className="grind-maj-surtitre">MISE À JOUR GRIND</p>
+            <h2 id="grind-maj-titre">GRIND {manifeste.version}</h2>
             <p className="grind-maj-description">
-              {formaterTaille(manifeste.sizeBytes)} · Le fichier sera téléchargé et vérifié directement dans GRIND.
-            </p>
-            {manifeste.releaseNotes.length > 0 && (
-              <ul className="grind-maj-notes">
-                {manifeste.releaseNotes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}
-              </ul>
-            )}
-            <p className="grind-maj-avertissement">
-              Android affichera ensuite sa fenêtre officielle de confirmation d'installation.
+              Nouvelle version disponible · {formaterTaille(manifeste.sizeBytes)}
             </p>
             <div className="grind-maj-actions">
-              <button type="button" className="grind-maj-plus-tard" onClick={() => {
-                localStorage.setItem(CLE_MAJ_IGNOREE, manifeste.sha256);
-                setDialogueOuvert(false);
-              }}>
+              <button type="button" className="grind-maj-plus-tard" onClick={reporterMiseAJour}>
                 Plus tard
               </button>
               <button type="button" className="grind-maj-confirmer" onClick={telechargerEtInstaller} disabled={telechargementEnCours}>
                 <i className="fa-solid fa-download" aria-hidden="true" />
-                Télécharger et installer
+                Mettre à jour
               </button>
             </div>
           </section>

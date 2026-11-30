@@ -10,6 +10,8 @@ import "./grind-annonces-professional.css";
 import "./grind-annonces-ajustements.css";
 import "./grind-production-fixes.css";
 import "./grind-update.css";
+import "./grind-update-compact.css";
+import "./menu-actions-compact.css";
 
 // Le service worker reste actif sur le site web, mais pas dans l'APK Capacitor :
 // le cache PWA ne doit pas servir une ancienne version du bundle natif.

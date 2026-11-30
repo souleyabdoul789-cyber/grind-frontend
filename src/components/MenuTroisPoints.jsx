@@ -5,9 +5,10 @@ import { useState, useEffect, useRef } from "react";
  * Se ferme en touchant ailleurs ou avec Échap. Aucun composant natif du navigateur.
  *
  * actions   : [{ cle, icone, label, onClick, danger? }]
- * direction : "bas" (s'ouvre vers le bas, ex. en-tête de profil) ou "haut" (ex. bas d'un post)
+ * direction : "bas" ou "haut"
+ * compact   : conserve les icônes seules, tout en gardant les libellés accessibles.
  */
-export default function MenuTroisPoints({ actions, direction = "bas", libelle = "Plus d'options" }) {
+export default function MenuTroisPoints({ actions, direction = "bas", libelle = "Plus d'options", compact = false }) {
   const [ouvert, setOuvert] = useState(false);
   const racine = useRef(null);
 
@@ -36,25 +37,29 @@ export default function MenuTroisPoints({ actions, direction = "bas", libelle = 
         className="menu-points-bouton"
         aria-label={libelle}
         aria-expanded={ouvert}
+        aria-haspopup="menu"
         onClick={() => setOuvert((o) => !o)}
       >
-        <i className="fa-solid fa-ellipsis-vertical"></i>
+        <i className="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
       </button>
 
       {ouvert && (
-        <div className={`menu-points-liste menu-points-${direction}`} role="menu">
+        <div className={`menu-points-liste menu-points-${direction} ${compact ? "menu-points-compact" : ""}`} role="menu">
           {actions.map((a) => (
             <button
               key={a.cle}
               type="button"
               role="menuitem"
-              className={`menu-points-item ${a.danger ? "menu-points-danger" : ""}`}
+              className={`menu-points-item ${compact ? "menu-points-item-compact" : ""} ${a.danger ? "menu-points-danger" : ""}`}
+              aria-label={compact ? a.label : undefined}
+              title={a.label}
               onClick={() => {
                 setOuvert(false);
                 a.onClick();
               }}
             >
-              <i className={a.icone}></i> {a.label}
+              <i className={a.icone} aria-hidden="true"></i>
+              {compact ? <span className="grind-visually-hidden">{a.label}</span> : <> {a.label}</>}
             </button>
           ))}
         </div>
