@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_GRIND_URL: ${{ vars.VITE_GRIND_URL }}
+      VITE_GRIND_URL_BACKUP: ${{ vars.VITE_GRIND_URL_BACKUP }}
       VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
 
     steps:

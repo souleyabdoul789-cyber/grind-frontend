@@ -1,3 +1,4 @@
+import "./grindApiFailover.js";
 import React from "react";
 import { Capacitor } from "@capacitor/core";
 import ReactDOM from "react-dom/client";
