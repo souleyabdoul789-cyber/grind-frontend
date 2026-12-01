@@ -3,7 +3,6 @@ import { Capacitor } from "@capacitor/core";
 import { ErrorCode, GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 import {
   connecterGrind, inscrireGrind, motDePasseOublie, associerEmail, connecterGoogle, GOOGLE_CLIENT_ID, relockerPin,
-  configurerPinInscription,
 } from "../api.js";
 import FondAnime from "../components/FondAnime.jsx";
 import PageCgu from "../components/PageCgu.jsx";
@@ -18,7 +17,6 @@ import AideGrind from "../components/AideGrind.jsx";
 // GIS s'initialise une seule fois par page. Le gestionnaire actif est remplacé
 // quand l'écran Connexion est monté/démonté (déconnexion puis reconnexion).
 let googleIdentityInitialisee = false;
-let googleSignInInitialisation = null;
 let traiterCredentialGoogle = null;
 
 
@@ -26,20 +24,21 @@ let traiterCredentialGoogle = null;
  * Connexion — entrée de GRIND.
  *
  * Écrans (un seul visible à la fois, avec une transition douce) :
- *   inscription classique → code e-mail (7 chiffres) → PIN GRIND (4 chiffres) → nom de profil → session
- *   nouveau compte Google → mot de passe GRIND + CGU → PIN (4 chiffres) → nom de profil → session
+ *   inscription élève/professeur → code e-mail (7 chiffres) → nom de profil → session
+ *   nouveau compte Google → mot de passe GRIND + CGU → nom de profil → session
  *   connexion → nom de profil ou e-mail + mot de passe
  *   mot de passe oublié → e-mail → code → nouveau mot de passe → retour à la connexion
  *   ancien compte sans e-mail → adresse → code e-mail → session
  * Le serveur décide de tout (validité, unicité, limites) : cette page ne fait que le montrer.
  */
 export default function Connexion({ onConnecte }) {
-  const [mode, setMode] = useState("login"); // "login" | "signup"
-  const [ecran, setEcran] = useState("formulaire"); // formulaire, vérification e-mail, PIN, nom de profil, récupération
+  const [mode, setMode] = useState("login"); // login, signup_choice, signup, proviseur
+  const [typeCompteInscription, setTypeCompteInscription] = useState("eleve");
+  const [ageProfesseur, setAgeProfesseur] = useState("");
+  const [matieresProfesseur, setMatieresProfesseur] = useState("");
+  const [ecran, setEcran] = useState("formulaire"); // formulaire, vérification e-mail, nom de profil, récupération
   const [flux, setFlux] = useState(null); // { jeton, emailMasque }
   const [jetonInscription, setJetonInscription] = useState("");
-  const [pinInscription, setPinInscription] = useState("");
-  const [confirmationPinInscription, setConfirmationPinInscription] = useState("");
   const [username, setUsername] = useState(""); // identifiant saisi uniquement à la connexion
   const [nom, setNom] = useState("");
   const [prenom, setPrenom] = useState("");
@@ -114,20 +113,11 @@ export default function Connexion({ onConnecte }) {
     if (estAppNative) {
       // Sur Android, Google interdit le flux OAuth intégré dans une WebView.
       // Le plugin ouvre le sélecteur natif et renvoie un ID token vérifié côté API.
-      // Le plugin indique que initialize() doit être appelé une seule fois.
-      // Le composant Connexion peut être remonté après une déconnexion : on
-      // réutilise alors la promesse native au lieu de réinitialiser le SDK.
-      if (!googleSignInInitialisation) {
-        googleSignInInitialisation = GoogleSignIn.initialize({ clientId: GOOGLE_CLIENT_ID }).catch((erreurGoogle) => {
-          googleSignInInitialisation = null;
-          throw erreurGoogle;
-        });
-      }
-      googleSignInInitialisation
+      GoogleSignIn.initialize({ clientId: GOOGLE_CLIENT_ID })
         .then(() => { if (actif) setGooglePret(true); })
         .catch((erreurGoogle) => {
           console.warn("Initialisation Google Android GRIND impossible", erreurGoogle?.code || erreurGoogle?.message || "erreur inconnue");
-          if (actif) setErreur("La connexion Google native n'a pas pu être initialisée. Vérifie le Client ID OAuth Web et la configuration Android (package + SHA-1) dans Google Cloud.");
+          if (actif) setErreur("La connexion Google native n'a pas pu être initialisée. Vérifie le Client ID OAuth Web configuré pour cette version de GRIND.");
         });
 
       return () => {
@@ -184,22 +174,17 @@ export default function Connexion({ onConnecte }) {
   // le bouton officiel dans son conteneur après initialisation, à chaque retour.
   useEffect(() => {
     if (!googlePret || !googleButtonRef.current || !window.google?.accounts?.id) return;
-    try {
-      googleButtonRef.current.replaceChildren();
-      window.google.accounts.id.renderButton(googleButtonRef.current, {
-        type: "standard",
-        text: "continue_with",
-        theme: "outline",
-        size: "large",
-        shape: "rectangular",
-        logo_alignment: "left",
-        locale: "fr",
-        width: Math.min(320, Math.max(220, Math.floor(googleButtonRef.current.clientWidth || 280))),
-      });
-    } catch (erreurGoogle) {
-      console.warn("Rendu du bouton Google GRIND impossible", erreurGoogle?.message || erreurGoogle);
-      setErreur("Le bouton Google n'a pas pu être initialisé. Vérifie que l'origine Web de GRIND est autorisée dans le client OAuth Google.");
-    }
+    googleButtonRef.current.replaceChildren();
+    window.google.accounts.id.renderButton(googleButtonRef.current, {
+      type: "standard",
+      text: "continue_with",
+      theme: "outline",
+      size: "large",
+      shape: "rectangular",
+      logo_alignment: "left",
+      locale: "fr",
+      width: Math.min(320, Math.max(220, Math.floor(googleButtonRef.current.clientWidth || 280))),
+    });
   }, [googlePret, mode, ecran, credentialGoogle]);
 
   function terminer(res) {
@@ -231,18 +216,34 @@ export default function Connexion({ onConnecte }) {
       setErreur("Tu dois accepter les conditions d'utilisation pour créer un compte.");
       return;
     }
+    const matieres = matieresProfesseur.split(/[;,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+    if (typeCompteInscription === "professeur") {
+      const age = Number(ageProfesseur);
+      if (!Number.isInteger(age) || age < 14 || age > 120) {
+        setErreur("Indique un âge valide.");
+        return;
+      }
+      if (!matieres.length) {
+        setErreur("Indique au moins une matière enseignée.");
+        return;
+      }
+    }
     setChargement(true);
     try {
       // Google a déjà vérifié l'adresse. Le nouveau compte passe directement
-      // à la configuration du PIN, puis au choix du nom de profil.
-      const result = await connecterGoogle(credentialGoogle, null, cgu, passwordGoogle);
+      // au choix du nom de profil ; le PIN reste facultatif dans les réglages.
+      const result = await connecterGoogle(
+        credentialGoogle, null, cgu, passwordGoogle, typeCompteInscription,
+        typeCompteInscription === "professeur" ? Number(ageProfesseur) : null,
+        typeCompteInscription === "professeur" ? matieres : [],
+      );
       if (result.inscription_en_attente && result.jeton_inscription) {
         setJetonInscription(result.jeton_inscription);
         setCredentialGoogle(null);
         setPasswordGoogle("");
         setConfirmationGoogle("");
         setIdentiteGoogle({ prenom: "", nom: "" });
-        setEcran("inscription_pin");
+        setEcran("nom_profil");
         return;
       }
       if (!result?.session_token || !result?.username) {
@@ -260,31 +261,6 @@ export default function Connexion({ onConnecte }) {
     }
   }
 
-  async function enregistrerPinInscription(e) {
-    e.preventDefault();
-    setErreur(null);
-    const pin = pinInscription.replace(/\D/g, "");
-    const confirmationPin = confirmationPinInscription.replace(/\D/g, "");
-    if (!/^\d{4}$/.test(pin)) {
-      setErreur("Le PIN de sécurité doit contenir exactement 4 chiffres.");
-      return;
-    }
-    if (pin !== confirmationPin) {
-      setErreur("Les deux PIN ne correspondent pas.");
-      return;
-    }
-    setChargement(true);
-    try {
-      await configurerPinInscription(jetonInscription, pin);
-      setPinInscription("");
-      setConfirmationPinInscription("");
-      setEcran("nom_profil");
-    } catch (err) {
-      setErreur(err.message || "Impossible d'enregistrer le PIN de sécurité.");
-    } finally {
-      setChargement(false);
-    }
-  }
 
   async function reprendreCompte(compte) {
     setErreur(null); setChargement(true);
@@ -317,6 +293,18 @@ export default function Connexion({ onConnecte }) {
         setErreur("Les mots de passe ne correspondent pas.");
         return;
       }
+      if (typeCompteInscription === "professeur") {
+        const age = Number(ageProfesseur);
+        const matieres = matieresProfesseur.split(/[;,\n]/).map((x) => x.trim()).filter(Boolean);
+        if (!Number.isInteger(age) || age < 14 || age > 120) {
+          setErreur("Indique un âge valide.");
+          return;
+        }
+        if (!matieres.length) {
+          setErreur("Indique au moins une matière enseignée.");
+          return;
+        }
+      }
       if (!cgu) {
         setErreur("Tu dois accepter les conditions d'utilisation pour créer un compte.");
         return;
@@ -326,7 +314,12 @@ export default function Connexion({ onConnecte }) {
     setChargement(true);
     try {
       if (mode === "signup") {
-        const res = await inscrireGrind(email, password, cgu, nom.trim(), prenom.trim());
+        const matieres = matieresProfesseur.split(/[;,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+        const res = await inscrireGrind(
+          email, password, cgu, nom.trim(), prenom.trim(), typeCompteInscription,
+          typeCompteInscription === "professeur" ? Number(ageProfesseur) : null,
+          typeCompteInscription === "professeur" ? matieres : [],
+        );
         setFlux({ jeton: res.jeton_verification, emailMasque: res.email_masque });
         aller("verification");
       } else {
@@ -385,12 +378,13 @@ export default function Connexion({ onConnecte }) {
     setPrenom("");
     setFlux(null);
     setJetonInscription("");
-    setPinInscription("");
-    setConfirmationPinInscription("");
     setCredentialGoogle(null);
     setPasswordGoogle("");
     setConfirmationGoogle("");
     setIdentiteGoogle({ prenom: "", nom: "" });
+    setTypeCompteInscription("eleve");
+    setAgeProfesseur("");
+    setMatieresProfesseur("");
     setMode("login");
     setMessage(texte || null);
     aller("formulaire");
@@ -441,7 +435,13 @@ export default function Connexion({ onConnecte }) {
                 <strong>{[identiteGoogle.prenom, identiteGoogle.nom].filter(Boolean).join(" ") || "Identité Google"}</strong>
                 <span className="google-identite-note">Ton identité Google est vérifiée.</span>
               </div>
-              <p className="info">Ton adresse Google est déjà vérifiée. Définis ton mot de passe GRIND, puis crée ton PIN de sécurité. Tu choisiras ton nom de profil après le PIN.</p>
+              <p className="info">Ton adresse Google est déjà vérifiée. Définis ton mot de passe GRIND, puis choisis ton nom de profil.</p>
+              {typeCompteInscription === "professeur" && (
+                <>
+                  <ChampAvecIcone icone="fa-solid fa-calendar" valeur={ageProfesseur} onChange={setAgeProfesseur} placeholder="Âge (privé)" inputMode="numeric" />
+                  <textarea className="champ-auth-matieres" value={matieresProfesseur} onChange={(e) => setMatieresProfesseur(e.target.value)} placeholder="Matières enseignées (séparées par des virgules)" rows={2} />
+                </>
+              )}
               <ChampAvecIcone icone="fa-solid fa-lock" valeur={passwordGoogle} onChange={setPasswordGoogle} placeholder="Créer un mot de passe GRIND" bascule autoComplete="new-password" />
               <IndicateurForce mdp={passwordGoogle} />
               <ChampAvecIcone icone="fa-solid fa-lock" valeur={confirmationGoogle} onChange={setConfirmationGoogle} placeholder="Confirmer le mot de passe" bascule autoComplete="new-password" />
@@ -450,9 +450,23 @@ export default function Connexion({ onConnecte }) {
                 <span>J'accepte les <button type="button" className="lien lien-en-ligne" onClick={() => setCguOuvertes(true)}>conditions d'utilisation</button></span>
               </div>
               {erreur && <div className="erreur" role="alert">{erreur}</div>}
-              <button type="submit" disabled={chargement || !passwordGoogle || passwordGoogle !== confirmationGoogle || !cgu}>{chargement ? <><span className="grind-spinner" /> Préparation…</> : "Continuer vers la sécurité"}</button>
+              <button type="submit" disabled={chargement || !passwordGoogle || passwordGoogle !== confirmationGoogle || !cgu || (typeCompteInscription === "professeur" && (!ageProfesseur || !matieresProfesseur.trim()))}>{chargement ? <><span className="grind-spinner" /> Préparation…</> : "Continuer"}</button>
             </form>
-          ) : ecran === "formulaire" && (
+          ) : ecran === "formulaire" && mode === "signup_choice" ? (
+            <section className="grind-auth-role-choice">
+              <div className="sous-titre">Créer un compte</div>
+              <button type="button" className="grind-auth-role-option" onClick={() => { setTypeCompteInscription("eleve"); setMode("signup"); setErreur(null); }}>
+                <i className="fa-solid fa-user-graduate" /><span><strong>Élève</strong><small>Étudier et rejoindre des classes</small></span><i className="fa-solid fa-chevron-right" />
+              </button>
+              <button type="button" className="grind-auth-role-option" onClick={() => { setTypeCompteInscription("professeur"); setMode("signup"); setErreur(null); }}>
+                <i className="fa-solid fa-chalkboard-user" /><span><strong>Professeur</strong><small>Enseigner et accompagner des classes</small></span><i className="fa-solid fa-chevron-right" />
+              </button>
+              <button type="button" className="grind-auth-role-option" onClick={() => setMode("proviseur")}>
+                <i className="fa-solid fa-school" /><span><strong>Proviseur</strong><small>Présenter une candidature d'établissement</small></span><i className="fa-solid fa-chevron-right" />
+              </button>
+              <button type="button" className="lien" onClick={() => setMode("login")}>Retour à la connexion</button>
+            </section>
+          ) : ecran === "formulaire" && mode !== "signup_choice" && (
             <form onSubmit={soumettre} noValidate>
               <div className="sous-titre">
                 {mode === "login" ? "Connecte-toi pour continuer" : "Crée ton compte GRIND"}
@@ -464,6 +478,12 @@ export default function Connexion({ onConnecte }) {
                 <>
                   <ChampAvecIcone icone="fa-solid fa-id-card" valeur={nom} onChange={setNom} placeholder="Nom" autoComplete="family-name" maxLength={80} />
                   <ChampAvecIcone icone="fa-solid fa-id-card" valeur={prenom} onChange={setPrenom} placeholder="Prénom" autoComplete="given-name" maxLength={80} />
+                  {typeCompteInscription === "professeur" && (
+                    <>
+                      <ChampAvecIcone icone="fa-solid fa-calendar" valeur={ageProfesseur} onChange={setAgeProfesseur} placeholder="Âge (privé)" inputMode="numeric" />
+                      <textarea className="champ-auth-matieres" value={matieresProfesseur} onChange={(e) => setMatieresProfesseur(e.target.value)} placeholder="Matières enseignées (séparées par des virgules)" rows={2} />
+                    </>
+                  )}
                   <ChampAvecIcone icone="fa-solid fa-envelope" type="email" valeur={email} onChange={setEmail} placeholder="Adresse e-mail" autoComplete="email" inputMode="email" maxLength={254} />
                   <div className="info champ-aide">
                     <i className="fa-solid fa-shield-halved"></i> Un code de vérification sera envoyé à cette adresse e-mail.
@@ -519,7 +539,7 @@ export default function Connexion({ onConnecte }) {
               <button
                 type="button"
                 className="lien"
-                onClick={() => { setMode(mode === "login" ? "signup" : "login"); setErreur(null); setMessage(null); }}
+                onClick={() => { setMode(mode === "login" ? "signup_choice" : "login"); setErreur(null); setMessage(null); }}
               >
                 {mode === "login" ? "Pas encore de compte ? Inscris-toi" : "Déjà un compte ? Connecte-toi"}
               </button>
@@ -578,7 +598,7 @@ export default function Connexion({ onConnecte }) {
                   </div>
                 </div>
               )}
-              {!GOOGLE_CLIENT_ID && (mode === "login" || mode === "signup") && <p className="info info-google">La connexion Google n'est pas configurée sur ce déploiement. Le build frontend doit recevoir la variable VITE_GOOGLE_CLIENT_ID (Client ID OAuth Web).</p>}
+              {!GOOGLE_CLIENT_ID && (mode === "login" || mode === "signup") && <p className="info info-google">La connexion Google n'est pas configurée sur ce déploiement.</p>}
               {mode === "login" && <button type="button" className="lien" onClick={() => setMode("proviseur")}>Candidater comme proviseur / directeur</button>}
               <button type="button" className="lien" onClick={() => setCguOuvertes(true)}>
                 Conditions d'utilisation
@@ -594,7 +614,7 @@ export default function Connexion({ onConnecte }) {
               onVerifie={(resultat) => {
                 if (resultat?.inscription_en_attente && resultat.jeton_inscription) {
                   setJetonInscription(resultat.jeton_inscription);
-                  setEcran("inscription_pin");
+                  setEcran("nom_profil");
                 } else if (resultat?.session_token) {
                   terminer(resultat);
                 } else {
@@ -605,18 +625,6 @@ export default function Connexion({ onConnecte }) {
             />
           )}
 
-          {ecran === "inscription_pin" && (
-            <form className="etape-inscription-pin" onSubmit={enregistrerPinInscription} noValidate>
-              <div className="icone-etape"><i className="fa-solid fa-shield-halved" /></div>
-              <div className="etape-question">Protège ton compte GRIND</div>
-              <p className="verification-texte">Crée un PIN personnel de 4 chiffres. Il sera demandé lors des connexions et au moins toutes les 48 heures.</p>
-              <input type="password" className="champ-pin" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4}" maxLength={4} value={pinInscription} onChange={(e) => setPinInscription(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="••••" aria-label="PIN de sécurité à 4 chiffres" required />
-              <input type="password" className="champ-pin" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4}" maxLength={4} value={confirmationPinInscription} onChange={(e) => setConfirmationPinInscription(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="Confirmer le PIN" aria-label="Confirmer le PIN à 4 chiffres" required />
-              {erreur && <div className="erreur" role="alert">{erreur}</div>}
-              <button type="submit" disabled={chargement || pinInscription.length !== 4 || confirmationPinInscription.length !== 4}>{chargement ? <><span className="grind-spinner" /> Enregistrement…</> : "Enregistrer mon PIN"}</button>
-              <p className="nom-profil-note"><i className="fa-solid fa-lock" /> Ton PIN est haché de manière sécurisée côté serveur et ne peut pas être relu ensuite.</p>
-            </form>
-          )}
 
           {ecran === "nom_profil" && (
             <EtapeNomProfil jetonInscription={jetonInscription} onTermine={terminer} />

@@ -3,7 +3,7 @@ import ContactSupport from "../components/ContactSupport.jsx";
 import AideGrind from "../components/AideGrind.jsx";
 import { useState, useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
-import { obtenirMonProfil, modifierIdentite } from "../api.js";
+import { obtenirMonProfil, modifierIdentite, statutPin, configurerPin, activerPin, desactiverPin } from "../api.js";
 import "../reglages-extra.css";
 
 export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
@@ -17,6 +17,13 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
   const [contactOuvert, setContactOuvert] = useState(false);
   const [aideOuverte, setAideOuverte] = useState(false);
   const [messageMiseAJour, setMessageMiseAJour] = useState("");
+  const [etatPin, setEtatPin] = useState(null);
+  const [motDePassePin, setMotDePassePin] = useState("");
+  const [nouveauPin, setNouveauPin] = useState("");
+  const [confirmationPin, setConfirmationPin] = useState("");
+  const [actionPin, setActionPin] = useState(false);
+  const [erreurPin, setErreurPin] = useState("");
+  const [messagePin, setMessagePin] = useState("");
   const estAndroid = Capacitor.getPlatform() === "android";
 
   useEffect(() => {
@@ -33,6 +40,13 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
         setIdentiteErreur(erreur.message || "Impossible de charger l'identité.");
         setIdentiteChargee(true);
       });
+    return () => { actif = false; };
+  }, [sessionToken]);
+
+  useEffect(() => {
+    let actif = true;
+    statutPin(sessionToken).then((etat) => { if (actif) setEtatPin(etat); })
+      .catch((err) => { if (actif) setErreurPin(err.message || "Impossible de lire le statut du PIN."); });
     return () => { actif = false; };
   }, [sessionToken]);
 
@@ -64,6 +78,29 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
     } finally {
       setSauvegardeIdentite(false);
     }
+  }
+
+  async function enregistrerSecuritePin(e) {
+    e.preventDefault(); setErreurPin(""); setMessagePin(""); setActionPin(true);
+    try {
+      if (!etatPin?.configured) {
+        if (!/^\d{4}$/.test(nouveauPin) || nouveauPin !== confirmationPin) {
+          throw new Error("Le PIN doit contenir 4 chiffres identiques dans les deux champs.");
+        }
+        await configurerPin(sessionToken, nouveauPin);
+        setMessagePin("PIN activé.");
+      } else if (etatPin.enabled) {
+        await desactiverPin(sessionToken, motDePassePin);
+        setMessagePin("PIN désactivé. Le code enregistré est conservé.");
+      } else {
+        await activerPin(sessionToken, motDePassePin);
+        setMessagePin("PIN réactivé.");
+      }
+      setMotDePassePin(""); setNouveauPin(""); setConfirmationPin("");
+      setEtatPin(await statutPin(sessionToken));
+    } catch (err) {
+      setErreurPin(err.message || "Impossible de modifier la sécurité PIN.");
+    } finally { setActionPin(false); }
   }
 
   const retourReglagesRef = useRef({});
@@ -132,6 +169,25 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
         )}
         {!editionIdentite && identiteErreur && <p className="erreur" role="alert">{identiteErreur}</p>}
       </div>
+
+      <section className="carte-post grind-pin-settings">
+        <div className="sous-titre"><i className="fa-solid fa-shield-halved" /> Sécurité par PIN</div>
+        <p className="grind-pin-status">{!etatPin ? "Vérification…" : etatPin.enabled ? "PIN activé · demandé à la connexion et toutes les 48 h" : etatPin.configured ? "PIN enregistré mais désactivé" : "Aucun PIN configuré"}</p>
+        <form onSubmit={enregistrerSecuritePin}>
+          {etatPin?.configured && <label>Mot de passe GRIND<input type="password" autoComplete="current-password" value={motDePassePin} onChange={(e) => setMotDePassePin(e.target.value)} placeholder="Confirmer le mot de passe" required /></label>}
+          {!etatPin?.configured && (
+            <>
+              <label>Créer un PIN à 4 chiffres<input type="password" inputMode="numeric" maxLength={4} value={nouveauPin} onChange={(e) => setNouveauPin(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="••••" required /></label>
+              <label>Confirmer le PIN<input type="password" inputMode="numeric" maxLength={4} value={confirmationPin} onChange={(e) => setConfirmationPin(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="••••" required /></label>
+            </>
+          )}
+          {erreurPin && <p className="erreur" role="alert">{erreurPin}</p>}
+          {messagePin && <p className="info" role="status">{messagePin}</p>}
+          <button type="submit" disabled={actionPin || !etatPin || (etatPin.configured && !motDePassePin) || (!etatPin.configured && (nouveauPin.length !== 4 || confirmationPin.length !== 4))}>
+            {actionPin ? "Enregistrement…" : !etatPin?.configured ? "Activer le PIN" : etatPin.enabled ? "Désactiver le PIN" : "Réactiver le PIN"}
+          </button>
+        </form>
+      </section>
 
       <div className="carte-post">
         <div className="sous-titre" style={{ marginBottom: 14 }}>

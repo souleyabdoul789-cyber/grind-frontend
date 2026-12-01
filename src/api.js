@@ -73,11 +73,13 @@ async function posterMediaAvecReprise(url, body, etape) {
 
 // ---------- Compte GRIND (propre à GRIND, distinct de G-SOCIETY) ----------
 
-export function inscrireGrind(email, password, cguAcceptees, nom, prenom) {
-  // Le nom de profil n'est volontairement pas envoyé ici : il sera choisi
-  // après la vérification e-mail et la configuration du PIN à 4 chiffres.
+export function inscrireGrind(email, password, cguAcceptees, nom, prenom, typeCompte = "eleve", age = null, matieresEnseignees = []) {
+  // Le nom public reste choisi après la vérification e-mail. Le PIN est facultatif
+  // et n'intervient plus dans l'inscription.
   return poster(`${GRIND_URL}/api/compte/signup`, {
-    email, password, nom, prenom, cgu_acceptees: !!cguAcceptees,
+    email, password, nom, prenom, type_compte: typeCompte,
+    age, matieres_enseignees: matieresEnseignees,
+    cgu_acceptees: !!cguAcceptees,
   });
 }
 
@@ -97,89 +99,19 @@ export function finaliserNomProfilInscription(jetonInscription, username) {
   });
 }
 
-async function verifierDisponibiliteServeurGrind() {
-  if (navigator.onLine === false) {
-    throw new Error("Aucune connexion à Internet. Vérifie ton réseau puis réessaie.");
-  }
-
-  let derniereErreur = null;
-  // Render peut mettre plusieurs dizaines de secondes à réveiller une instance inactive.
-  // GET /api/health est sans effet de bord : on peut le retenter sans risque de doublon.
-  for (let tentative = 0; tentative < 2; tentative += 1) {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), tentative === 0 ? 70000 : 22000);
-    try {
-      const res = await fetchApi(`${GRIND_URL}/api/health`, {
-        method: "GET",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-        signal: controller.signal,
-      });
-      if (res.ok) {
-        const donnees = await res.json().catch(() => ({}));
-        if (donnees?.status === "ok") return;
-        throw new Error("Le serveur GRIND a renvoyé une réponse de disponibilité invalide.");
-      }
-      const erreur = new Error(`Le serveur GRIND démarre encore (HTTP ${res.status}).`);
-      erreur.status = res.status;
-      derniereErreur = erreur;
-      if (![408, 425, 429, 500, 502, 503, 504].includes(res.status)) {
-        throw Object.assign(erreur, { permanent: true });
-      }
-    } catch (erreur) {
-      if (erreur?.permanent) throw erreur;
-      derniereErreur = controller.signal.aborted
-        ? new Error("Le démarrage du serveur GRIND prend plus de temps que prévu.")
-        : erreur;
-    } finally {
-      window.clearTimeout(timeout);
-    }
-    if (tentative === 0) await pauseReessaiMedia(1400);
-  }
-
-  throw new Error(derniereErreur?.message || "Le serveur GRIND ne répond pas encore. Réessaie dans quelques instants.");
-}
-
-// Le préchauffage de l'écran de connexion et l'authentification partagent
-// la même vérification. Cela évite deux réveils Render concurrents.
-let promesseReveilGrind = null;
-let serveurPretJusqua = 0;
-
-function reveillerServeurGrind() {
-  if (Date.now() < serveurPretJusqua) return Promise.resolve();
-  if (!promesseReveilGrind) {
-    promesseReveilGrind = verifierDisponibiliteServeurGrind()
-      .then(() => { serveurPretJusqua = Date.now() + 30_000; })
-      .finally(() => { promesseReveilGrind = null; });
-  }
-  return promesseReveilGrind;
-}
-
-// À appeler dès que l'écran de connexion est affiché. L'erreur est volontairement
-// silencieuse ici : le formulaire donnera le message utile si l'utilisateur se connecte.
-export function prechaufferServeurGrind() {
-  if (navigator.onLine === false) return;
-  reveillerServeurGrind().catch(() => {});
-}
-
-export function attendreServeurGrind() {
-  return reveillerServeurGrind();
-}
-
-export async function connecterGrind(username, password) {
-  await reveillerServeurGrind();
+export function connecterGrind(username, password) {
   return poster(`${GRIND_URL}/api/compte/login`, { username, password });
 }
 
-export async function connecterGoogle(credential, username = null, cguAcceptees = false, password = null) {
-  await reveillerServeurGrind();
+export async function connecterGoogle(credential, username = null, cguAcceptees = false, password = null, typeCompte = "eleve", age = null, matieresEnseignees = []) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 25000);
   try {
     const res = await fetchApi(`${GRIND_URL}/api/compte/google`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential, username, password, cgu_acceptees: !!cguAcceptees }),
+      body: JSON.stringify({ credential, username, password, type_compte: typeCompte, age,
+        matieres_enseignees: matieresEnseignees, cgu_acceptees: !!cguAcceptees }),
       signal: controller.signal,
     });
     const data = await res.json().catch(() => ({}));
@@ -187,7 +119,8 @@ export async function connecterGoogle(credential, username = null, cguAcceptees 
       const detail = data.detail;
       const error = new Error(typeof detail === "string" ? detail : detail?.message || "La vérification du compte Google a échoué.");
       error.status = res.status;
-            throw error;
+      error.code = typeof detail === "object" && detail ? detail.code || null : null;
+      throw error;
     }
     return data;
   } catch (error) {
@@ -252,6 +185,12 @@ export function configurerPin(sessionToken, pin) {
 }
 export function verifierPin(sessionToken, pin) {
   return poster(`${GRIND_URL}/api/security/pin/verifier`, { session_token: sessionToken, pin });
+}
+export function activerPin(sessionToken, password) {
+  return poster(`${GRIND_URL}/api/security/pin/activer`, { session_token: sessionToken, password });
+}
+export function desactiverPin(sessionToken, password) {
+  return poster(`${GRIND_URL}/api/security/pin/desactiver`, { session_token: sessionToken, password });
 }
 
 export function relockerPin(sessionToken) {
@@ -498,6 +437,36 @@ export async function uploaderMedia(sessionToken, fichier, decoupeVideo, onProgr
   return resultat;
 }
 
+export async function uploaderImageClasse(sessionToken, fichier, onProgress = null) {
+  if (!fichier || !String(fichier.type || "").startsWith("image/")) {
+    throw new Error("Choisis une image pour la classe.");
+  }
+  if (fichier.size <= 0 || fichier.size > 25 * 1024 * 1024) {
+    throw new Error("L'image doit être non vide et ne pas dépasser 25 Mo.");
+  }
+  const nom = nomFichierTransfert(fichier, "classe");
+  const signature = await posterMediaAvecReprise(`${GRIND_URL}/api/media/upload/signature`, {
+    session_token: sessionToken, file_name: nom, file_size: fichier.size,
+    content_type: fichier.type, usage: "discussion",
+  }, "la préparation de l'image de classe");
+  if (!verifierUrlUploadCloudinary(signature.upload_url, "image")) {
+    throw new Error("La destination de transfert de l'image est invalide.");
+  }
+  const asset = await envoyerXHR(signature.upload_url, formulaireUploadSigne(fichier, nom, signature), {
+    onProgress: (charge, total) => onProgress?.(total ? Math.min(98, Math.round(charge / total * 98)) : 0),
+  });
+  if (!asset?.secure_url || !asset?.public_id || !asset?.signature) {
+    throw new Error("Le stockage n'a pas confirmé l'image.");
+  }
+  onProgress?.(99);
+  const resultat = await posterMediaAvecReprise(`${GRIND_URL}/api/media/upload/confirm`, {
+    session_token: sessionToken, asset, usage: "discussion",
+  }, "la validation de l'image de classe");
+  onProgress?.(100);
+  if (!resultat?.media_url) throw new Error("Le serveur n'a pas confirmé l'URL de l'image.");
+  return resultat;
+}
+
 export async function uploaderDocument(sessionToken, fichier, onProgress = null) {
   if (!fichier) throw new Error("Choisis un document avant de publier.");
   const nomOriginal = String(fichier.name || "").trim();
@@ -575,13 +544,6 @@ export function creerClasse(sessionToken, { nom, niveau, matiere, complement } =
   });
 }
 
-export function apercuClasseInvitation(sessionToken, codeInvitation, signal = undefined) {
-  return poster(`${GRIND_URL}/api/classes/apercu-invitation`, {
-    session_token: sessionToken,
-    code_invitation: codeInvitation,
-  }, { signal });
-}
-
 export function rejoindreClasse(sessionToken, codeInvitation) {
   return poster(`${GRIND_URL}/api/classes/rejoindre`, { session_token: sessionToken, code_invitation: codeInvitation });
 }
@@ -608,6 +570,41 @@ export async function renommerClasse(sessionToken, classeId, nom) {
   return data;
 }
 
+export async function rechercherProfesseurs(sessionToken, q = "", matiere = "") {
+  const url = new URL(`${GRIND_URL}/api/professeurs/recherche`);
+  url.searchParams.set("session_token", sessionToken);
+  if (q) url.searchParams.set("q", q);
+  if (matiere) url.searchParams.set("matiere", matiere);
+  const res = await fetchApi(url);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible de rechercher les professeurs.");
+  return data.professeurs || [];
+}
+
+export function inviterProfesseurClasse(sessionToken, classeId, username) {
+  return poster(`${GRIND_URL}/api/classes/${classeId}/professeur/inviter`, { session_token: sessionToken, username });
+}
+export function listerInvitationsRecues(sessionToken) {
+  return fetchApi(`${GRIND_URL}/api/classes/invitations/recues?session_token=${encodeURIComponent(sessionToken)}`)
+    .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.detail || "Impossible de charger les invitations."); return data.invitations || []; });
+}
+export function repondreInvitationClasse(sessionToken, invitationId, action) {
+  return poster(`${GRIND_URL}/api/classes/invitations/${invitationId}/repondre`, { session_token: sessionToken, action });
+}
+export function annulerInvitationClasse(sessionToken, invitationId) {
+  return poster(`${GRIND_URL}/api/classes/invitations/${invitationId}/annuler`, { session_token: sessionToken });
+}
+export function inviterMembresClasse(sessionToken, classeId, usernames) {
+  return poster(`${GRIND_URL}/api/classes/${classeId}/invitations`, { session_token: sessionToken, usernames });
+}
+export function listerInvitationsEmises(sessionToken, classeId) {
+  return fetchApi(`${GRIND_URL}/api/classes/${classeId}/invitations/emises?session_token=${encodeURIComponent(sessionToken)}`)
+    .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.detail || "Impossible de charger les invitations envoyées."); return data.invitations || []; });
+}
+export function modifierImageClasse(sessionToken, classeId, imageUrl) {
+  return poster(`${GRIND_URL}/api/classes/${classeId}/image`, { session_token: sessionToken, image_url: imageUrl });
+}
+
 export async function obtenirEtatSalle(sessionToken, classeId) {
   const res = await fetchApi(`${GRIND_URL}/api/classes/${classeId}/salle/etat?session_token=${encodeURIComponent(sessionToken)}`);
   const data = await res.json().catch(() => ({}));
@@ -624,12 +621,6 @@ export async function modererMicroClasse(sessionToken, classeId, username, mute)
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "La modération du micro a échoué.");
   return data;
-}
-
-export async function obtenirCapaciteVocale(sessionToken, classeId) {
-  return poster(`${GRIND_URL}/api/livekit/classes/${classeId}/capacite`, {
-    session_token: sessionToken,
-  });
 }
 
 export async function obtenirJetonLiveKit(sessionToken, classeId) {

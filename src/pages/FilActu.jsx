@@ -1,36 +1,13 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { listerPosts, listerAnnonces, creerPost, uploaderMedia, uploaderDocument, estGrindEnLigne } from "../api.js";
+import { listerPosts, creerPost, uploaderMedia, uploaderDocument, estGrindEnLigne } from "../api.js";
 import CartePost from "../components/CartePost.jsx";
-import CarteAnnoncePublication from "../components/CarteAnnoncePublication.jsx";
 import SelecteurDate from "../components/SelecteurDate.jsx";
 import EditeurVideo from "../components/EditeurVideo.jsx";
 import EtatVide from "../components/EtatVide.jsx";
 import ProfilPublic from "../components/ProfilPublic.jsx";
+import BandeauAnnonces from "../components/BandeauAnnonces.jsx";
 import ChampMention from "../components/ChampMention.jsx";
-
-const CLE_CACHE_ANNONCES = "grind_annonces_cache_v1";
-const CLE_MASQUEES_ANNONCES = "grind_annonces_masquees";
-const CLE_RECONNEXION_A_VERIFIER = "grind_reconnexion_a_verifier";
-const CLE_MAJ_EN_ATTENTE = "grind_contenus_en_attente";
-
-function lireCacheAnnonces() {
-  try {
-    const cache = JSON.parse(localStorage.getItem(CLE_CACHE_ANNONCES) || "null");
-    return Array.isArray(cache?.annonces) ? cache.annonces : [];
-  } catch {
-    return [];
-  }
-}
-
-function lireAnnoncesMasquees() {
-  try {
-    const valeur = JSON.parse(localStorage.getItem(CLE_MASQUEES_ANNONCES) || "[]");
-    return new Set((Array.isArray(valeur) ? valeur : []).map(Number));
-  } catch {
-    return new Set();
-  }
-}
 
 const LIMITE_LEGENDE = 500;
 const EXTENSIONS_IMAGES = new Set(["jpg", "jpeg", "png", "webp"]);
@@ -54,25 +31,15 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   const [filtre, setFiltre] = useState(null);
   const cleCachePosts = `grind_posts_${monUsername || "compte"}_${filtre || "tout"}`;
   const cachePostsInitial = (() => { try { const value = JSON.parse(localStorage.getItem(cleCachePosts) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
-  const cleMajEnAttente = `${CLE_MAJ_EN_ATTENTE}_${monUsername || "compte"}`;
   const [posts, setPosts] = useState(cachePostsInitial);
   const postsActuels = useRef(cachePostsInitial);
-  const [annonces, setAnnonces] = useState(lireCacheAnnonces);
-  const annoncesActuelles = useRef(annonces);
-  const [annoncesMasquees, setAnnoncesMasquees] = useState(lireAnnoncesMasquees);
-  const [chargement, setChargement] = useState(cachePostsInitial.length === 0 && annonces.length === 0);
-
+  const [chargement, setChargement] = useState(cachePostsInitial.length === 0);
+  const [annoncesVisibles, setAnnoncesVisibles] = useState(false);
+  const notifierVisibiliteAnnonces = useCallback((visible) => setAnnoncesVisibles(Boolean(visible)), []);
   useEffect(() => {
     postsActuels.current = posts;
-    try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(0, 250))); } catch {}
+    try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(-250))); } catch {}
   }, [posts, cleCachePosts]);
-
-  useEffect(() => {
-    annoncesActuelles.current = annonces;
-    try {
-      localStorage.setItem(CLE_CACHE_ANNONCES, JSON.stringify({ annonces, savedAt: Date.now() }));
-    } catch {}
-  }, [annonces]);
   const [formulaireOuvert, setFormulaireOuvert] = useState(false);
   const [menuPiecesOuvert, setMenuPiecesOuvert] = useState(false);
   const imagesInputRef = useRef(null);
@@ -120,15 +87,6 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [apercuMedia?.url]);
 
-  function masquerAnnonce(id) {
-    const annonce = annonces.find((item) => Number(item.id) === Number(id));
-    if (!annonce || annonce.important) return;
-    const prochaines = new Set(annoncesMasquees);
-    prochaines.add(Number(id));
-    setAnnoncesMasquees(prochaines);
-    try { localStorage.setItem(CLE_MASQUEES_ANNONCES, JSON.stringify([...prochaines])); } catch {}
-  }
-
   function changerFiltre(nouveauFiltre) {
     const nouvelleCle = `grind_posts_${monUsername || "compte"}_${nouveauFiltre || "tout"}`;
     let cache = [];
@@ -143,88 +101,37 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
     setFiltre(nouveauFiltre);
   }
 
-  function appliquerContenus(entrants, annoncesEntrantes) {
-    // Les publications ordinaires gardent leur cache propre au compte et au filtre.
-    postsActuels.current = entrants;
-    setPosts(entrants);
-    try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 250))); } catch {}
-
-    // Les annonces GRIND sont globales : leur cache n'est pas lié au compte.
-    annoncesActuelles.current = annoncesEntrantes;
-    setAnnonces(annoncesEntrantes);
-    try {
-      localStorage.setItem(CLE_CACHE_ANNONCES, JSON.stringify({ annonces: annoncesEntrantes, savedAt: Date.now() }));
-    } catch {}
-  }
-
   async function charger({ silencieux = false } = {}) {
-    let actualisationSuspendue = false;
+    if (!estGrindEnLigne()) { setChargement(false); return; }
+    if (!silencieux && postsActuels.current.length === 0) setChargement(true);
     try {
-      actualisationSuspendue = localStorage.getItem(CLE_RECONNEXION_A_VERIFIER) === "1"
-        || localStorage.getItem(cleMajEnAttente) === "1";
-    } catch {}
-    if (actualisationSuspendue || !estGrindEnLigne()) { setChargement(false); return; }
-    if (!silencieux && postsActuels.current.length === 0 && annoncesActuelles.current.length === 0) setChargement(true);
-    try {
-      const [resPosts, resAnnonces] = await Promise.all([
-        listerPosts(filtre, sessionToken),
-        listerAnnonces(sessionToken),
-      ]);
-      if (!Array.isArray(resPosts?.posts) || !Array.isArray(resAnnonces?.annonces)) {
-        throw new Error("Le serveur GRIND a renvoyé une réponse de fil incomplète.");
-      }
-      const entrants = resPosts.posts;
-      const annoncesEntrantes = resAnnonces.annonces;
+      const res = await listerPosts(filtre, sessionToken);
+      const entrants = Array.isArray(res.posts) ? res.posts : [];
 
-      // Ne pas remplacer le cache tant qu'une actualisation après reconnexion attend le clic.
-      appliquerContenus(entrants, annoncesEntrantes);
+      // /api/posts retourne la liste complète visible pour ce compte et ce filtre.
+      // Ne pas fusionner les anciennes entrées du cache : un post supprimé côté
+      // serveur serait sinon ressuscité à chaque actualisation du fil.
+      postsActuels.current = entrants;
+      setPosts(entrants);
+      try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(-250))); } catch {}
       setErreur(null);
     } catch (error) {
-      if (!postsActuels.current.length && !annoncesActuelles.current.length) {
-        setErreur(error.message || "Impossible de charger les actualités.");
-      }
-    } finally {
-      setChargement(false);
-    }
+      if (!postsActuels.current.length) setErreur(error.message || "Impossible de charger les actualités.");
+    } finally { setChargement(false); }
   }
 
   useEffect(() => {
-    const reconnexionEnAttente = () => {
-      try {
-        return localStorage.getItem(CLE_RECONNEXION_A_VERIFIER) === "1"
-          || localStorage.getItem(cleMajEnAttente) === "1";
-      } catch { return false; }
-    };
-    const actualiser = (event) => {
-      if (event.detail?.skipFeed) return;
-      if (!reconnexionEnAttente()) void charger({ silencieux: true });
-    };
-    const appliquerNouveautes = (event) => {
-      const detail = event.detail;
-      if (!detail || detail.username !== monUsername
-        || !Array.isArray(detail.posts) || !Array.isArray(detail.annonces)) return;
-      const entrants = filtre ? detail.posts.filter((post) => post.categorie === filtre) : detail.posts;
-      postsActuels.current = entrants;
-      setPosts(entrants);
-      setAnnonces(detail.annonces);
-      setChargement(false);
-      setErreur(null);
-      try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 250))); } catch {}
-      try {
-        localStorage.setItem(CLE_CACHE_ANNONCES, JSON.stringify({ annonces: detail.annonces, savedAt: Date.now() }));
-      } catch {}
-    };
-
-    if (!reconnexionEnAttente()) void charger();
+    charger();
+    const actualiser = () => charger({ silencieux: true });
+    const statutApi = event => { if (event.detail?.online) actualiser(); };
+    window.addEventListener("online", actualiser);
+    window.addEventListener("grind-api-status", statutApi);
     window.addEventListener("grind-refresh-request", actualiser);
-    window.addEventListener("grind-updates-applied", appliquerNouveautes);
-    window.addEventListener("grind-annonce-publiee", actualiser);
     const intervalle = window.setInterval(actualiser, 45000);
-
     return () => {
+      window.removeEventListener("online", actualiser);
+      window.removeEventListener("grind-api-status", statutApi);
       window.removeEventListener("grind-refresh-request", actualiser);
-      window.removeEventListener("grind-updates-applied", appliquerNouveautes);
-      window.removeEventListener("grind-annonce-publiee", actualiser);
       window.clearInterval(intervalle);
     };
   }, [filtre, sessionToken, cleCachePosts]);
@@ -400,20 +307,14 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
     }
   }
 
-  const annoncesDansFil = filtre === null
-    ? annonces.filter((annonce) => annonce.important || !annoncesMasquees.has(Number(annonce.id)))
-    : [];
-  const publicationsFil = [
-    ...posts.map((post) => ({ type: "post", data: post, date: post.created_at })),
-    ...annoncesDansFil.map((annonce) => ({ type: "annonce", data: annonce, date: annonce.created_at })),
-  ].sort((a, b) => (Date.parse(b.date || "") || 0) - (Date.parse(a.date || "") || 0));
-
   if (profilConsulte) {
     return <ProfilPublic username={profilConsulte} onRetour={() => setProfilConsulte(null)} sessionToken={sessionToken} monUsername={monUsername} />;
   }
 
   return (
     <div className="fil-actu">
+      {/* Les communications GRIND sont prioritaires sur le fil ordinaire. */}
+      <BandeauAnnonces sessionToken={sessionToken} onVisibiliteChange={notifierVisibiliteAnnonces} />
       <div className="filtres-fil">
         <button className={filtre === null ? "filtre-actif" : "filtre"} onClick={() => changerFiltre(null)}>
           Tout
@@ -526,19 +427,13 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
 
       {chargement ? (
         <div className="info"><i className="fa-solid fa-spinner fa-spin"></i> Chargement...</div>
-      ) : publicationsFil.length === 0 ? (
-        <EtatVide texte="Rien à voir pour l'instant" />
+      ) : posts.length === 0 ? (
+        annoncesVisibles ? null : <EtatVide texte="Rien à voir pour l'instant" />
       ) : (
-        publicationsFil.map((element) => element.type === "annonce" ? (
-          <CarteAnnoncePublication
-            key={`annonce-${element.data.id}`}
-            annonce={element.data}
-            onMasquer={masquerAnnonce}
-          />
-        ) : (
+        posts.map((post) => (
           <CartePost
-            key={`post-${element.data.id}`}
-            post={element.data}
+            key={post.id}
+            post={post}
             sessionToken={sessionToken}
             monUsername={monUsername}
             onSupprime={(id) => setPosts((prev) => prev.filter((p) => p.id !== id))}

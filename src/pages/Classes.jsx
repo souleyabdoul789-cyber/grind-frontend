@@ -8,6 +8,8 @@ import ConfirmModal from "../components/ConfirmModal.jsx";
 import EtatVide from "../components/EtatVide.jsx";
 import DiscussionClasse from "../components/DiscussionClasse.jsx";
 import ProfilPublic from "../components/ProfilPublic.jsx";
+import InvitationsClasse from "../components/InvitationsClasse.jsx";
+import InvitationsRecues from "../components/InvitationsRecues.jsx";
 
 export default function Classes({ sessionToken, monUsername, codeAttente, codeAttenteVersion = 0, onCodeConsomme, discussionAouvrir, onDiscussionOuverte, onModeDiscussion }) {
   const cleCacheClasses = `grind_classes_${monUsername || "compte"}`;
@@ -38,6 +40,11 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
   const [erreurChargement, setErreurChargement] = useState(null);
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [lienCopie, setLienCopie] = useState(null);
+  const [infoProfesseurVisible, setInfoProfesseurVisible] = useState(() => {
+    try {
+      return localStorage.getItem(`grind_professeur_intro_4_${monUsername}`) !== "1";
+    } catch { return false; }
+  });
 
   const [classeEnEdition, setClasseEnEdition] = useState(null);
   const [nomEdition, setNomEdition] = useState("");
@@ -488,6 +495,17 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
 
   return (
     <div className="fil-actu">
+      {infoProfesseurVisible && (
+        <section className="carte-post grind-professeur-intro" role="status">
+          <button type="button" className="bouton-retour" onClick={() => {
+            setInfoProfesseurVisible(false);
+            try { localStorage.setItem(`grind_professeur_intro_4_${monUsername}`, "1"); } catch {}
+          }} aria-label="Fermer"><i className="fa-solid fa-xmark" /></button>
+          <strong>Nouveau : les professeurs dans les classes</strong>
+          <p>Les invitations de professeur ou de membre se consultent et s’acceptent ici.</p>
+        </section>
+      )}
+      <InvitationsRecues sessionToken={sessionToken} onChange={() => charger({ silencieux: true })} />
 
       <form className="discussion-rejoindre-form carte-post" onSubmit={gererAdhesionDiscussion}>
         <div className="discussion-rejoindre-intro">
@@ -573,15 +591,15 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
                   {c.est_membre_classe === false && <span> · membre du groupe uniquement</span>}
                 </div>
               </div>
-              {c.role === "prof" && !!c.code_invitation && <button className="classe-qr-action" type="button" onClick={() => setQrClasse(c)} title="Afficher le QR code de la classe" aria-label={`Afficher le QR code de ${c.nom}`}><i className="fa-solid fa-qrcode" /></button>}
-              {c.role === "prof" && (
+              {c.owner_username === monUsername && !!c.code_invitation && <button className="classe-qr-action" type="button" onClick={() => setQrClasse(c)} title="Afficher le QR code de la classe" aria-label={`Afficher le QR code de ${c.nom}`}><i className="fa-solid fa-qrcode" /></button>}
+              {c.owner_username === monUsername && (
                 <div className="badge-statut statut-ouverte">
-                  <i className="fa-solid fa-star"></i> Créateur
+                  <i className="fa-solid fa-star"></i> Propriétaire
                 </div>
               )}
             </div>
 
-            {c.role === "prof" && classeEnEdition !== c.classe_id && (
+            {c.owner_username === monUsername && classeEnEdition !== c.classe_id && (
               <>
                 <button className="action-post" onClick={() => copierLien(c.code_invitation)} type="button">
                   <i className={lienCopie === c.code_invitation ? "fa-solid fa-check" : "fa-solid fa-link"}></i>
@@ -595,6 +613,8 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
                 </button>
               </>
             )}
+
+            <InvitationsClasse classe={c} sessionToken={sessionToken} monUsername={monUsername} onChange={() => charger({ silencieux: true })} />
 
             <div className="discussion-actions-classe">
               {c.est_membre_discussion !== false ? (

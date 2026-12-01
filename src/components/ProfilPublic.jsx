@@ -82,7 +82,19 @@ export default function ProfilPublic({ username, onRetour, sessionToken, monUser
         )}
       </div>
 
-      {profil?.profil_existe ? (
+      {profil?.type_compte === "professeur" ? (
+        <div className="carte-post">
+          <div className="ligne-info"><i className="fa-solid fa-chalkboard-user" /><strong>Professeur</strong></div>
+          {Array.isArray(profil.matieres_enseignees) && profil.matieres_enseignees.length > 0 && (
+            <>
+              <div className="sous-titre" style={{ marginBottom: 10 }}>Matières enseignées</div>
+              <div className="choix-categorie" style={{ flexWrap: "wrap" }}>
+                {profil.matieres_enseignees.map((matiere, i) => <span className="chip" key={`${matiere}-${i}`}>{matiere}</span>)}
+              </div>
+            </>
+          )}
+        </div>
+      ) : profil?.profil_existe ? (
         <>
           <div className="carte-post">
             <div className="ligne-info">

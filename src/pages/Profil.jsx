@@ -97,24 +97,35 @@ export default function Profil({ sessionToken, monUsername }) {
         </button>
       </div>
 
-      <div className="carte-post">
-        <div className="ligne-info">
-          <span className={`fi fi-${profil.pays} drapeau`}></span>
-          <span>{nomPays(profil.pays)}</span>
+      {profil.type_compte === "professeur" ? (
+        <div className="carte-post">
+          <div className="ligne-info"><i className="fa-solid fa-chalkboard-user" /><strong>Compte professeur</strong></div>
+          <div className="ligne-info"><i className="fa-solid fa-cake-candles" /><span>{profil.age ?? "—"} ans · âge privé</span></div>
+          <div className="sous-titre" style={{ marginBottom: 10 }}>Matières enseignées</div>
+          <div className="choix-categorie" style={{ flexWrap: "wrap" }}>
+            {(Array.isArray(profil.matieres_enseignees) ? profil.matieres_enseignees : []).map((matiere, i) => <span className="chip" key={`${matiere}-${i}`}>{matiere}</span>)}
+          </div>
         </div>
-        <div className="ligne-info">
-          <i className="fa-solid fa-graduation-cap"></i>
-          <span>{profil.niveau}</span>
+      ) : (
+        <div className="carte-post">
+          <div className="ligne-info">
+            <span className={`fi fi-${profil.pays} drapeau`}></span>
+            <span>{nomPays(profil.pays)}</span>
+          </div>
+          <div className="ligne-info">
+            <i className="fa-solid fa-graduation-cap"></i>
+            <span>{profil.niveau}</span>
+          </div>
+          {profil.filiere && <div className="ligne-info"><i className="fa-solid fa-book-open"></i><span>{profil.filiere}</span></div>}
+          {profil.etablissement && <div className="ligne-info"><i className="fa-solid fa-school"></i><span>{profil.etablissement}</span></div>}
+          <div className="ligne-info">
+            <i className="fa-solid fa-cake-candles"></i>
+            <span>{profil.age} ans</span>
+          </div>
         </div>
-        {profil.filiere && <div className="ligne-info"><i className="fa-solid fa-book-open"></i><span>{profil.filiere}</span></div>}
-        {profil.etablissement && <div className="ligne-info"><i className="fa-solid fa-school"></i><span>{profil.etablissement}</span></div>}
-        <div className="ligne-info">
-          <i className="fa-solid fa-cake-candles"></i>
-          <span>{profil.age} ans</span>
-        </div>
-      </div>
+      )}
 
-      {difficultesListe.length > 0 && (
+      {profil.type_compte !== "professeur" && difficultesListe.length > 0 && (
         <div className="carte-post">
           <div className="sous-titre" style={{ marginBottom: 10 }}>Matières à travailler</div>
           <div className="choix-categorie" style={{ flexWrap: "wrap" }}>

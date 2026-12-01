@@ -150,7 +150,7 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
   return <div className="carte-post" id={`grind-post-${post.id}`} data-post-id={post.id}>
     <div className="entete-post">
       {post.auteur_type === "proviseur" && post.logo_etablissement ? <img className="avatar-institution-post" src={post.logo_etablissement} alt="Logo de l'établissement" /> : <AvatarIcone username={post.auteur} config={avatarAuteur} taille={40} onClic={onClicAuteur} />}
-      <div><button type="button" className="auteur-post auteur-post-bouton" onClick={() => onClicAuteur?.(post.auteur)}>{post.auteur}<BadgeCompte badge={post.auteur_badge} /></button>
+      <div><button type="button" className="auteur-post auteur-post-bouton" onClick={() => onClicAuteur?.(post.auteur)}>{post.auteur}<BadgeCompte badge={post.auteur_badge} /></button>{post.auteur_type === "professeur" && <span className="badge-professeur-post">Professeur</span>}
         {post.auteur_type === "proviseur" && <div className="meta-etablissement-post"><i className="fa-solid fa-school" /> {post.etablissement_nom || "Établissement"}</div>}
         <div className={`badge-categorie ${post.categorie}`}><i className={post.categorie === "probleme" ? "fa-solid fa-circle-question" : "fa-solid fa-star"} />{post.categorie === "probleme" ? "Problème" : "Démonstration"}</div>
       </div>

@@ -7,29 +7,8 @@
   visibility: visible;
 }
 
-/* ML Kit dessine la caméra derrière la WebView. Toute surface opaque de la page
-   (y compris le fond du body) masque donc l'aperçu. On rend la WebView transparente
-   et on ne conserve visible que le portail du scanner. */
-html:has(body.barcode-scanner-active),
-body.barcode-scanner-active {
-  background: transparent !important;
-}
-
-body.barcode-scanner-active {
-  visibility: hidden !important;
-}
-
 body.barcode-scanner-active #root {
-  visibility: hidden !important;
-}
-
-body.barcode-scanner-active #grind-scanner-portal {
-  visibility: visible !important;
-  background: transparent !important;
-}
-
-body.barcode-scanner-active #grind-scanner-portal * {
-  visibility: visible;
+  visibility: hidden;
 }
 
 .grind-scanner-portal {
@@ -46,15 +25,7 @@ body.barcode-scanner-active #grind-scanner-portal * {
 }
 
 .grind-scanner-native {
-  background: transparent !important;
-}
-
-.grind-scanner-native .grind-scanner-main {
-  background: transparent !important;
-}
-
-.grind-scanner-native .grind-scanner-viewfinder {
-  background: transparent !important;
+  background: transparent;
 }
 
 .grind-scanner-web {
@@ -444,14 +415,14 @@ body.barcode-scanner-active #grind-scanner-portal * {
 /* ---------- Réactivité pendant la saisie / ouverture du clavier ---------- */
 /* Réduit temporairement les effets coûteux pendant que le clavier mobile apparaît. */
 body:has(input:focus, textarea:focus, select:focus) .fond-bulles .bulle {
-  /* On fige le fond pendant la saisie, sans supprimer son flou ni le blur des cartes.
-     Désactiver les filtres sur Android WebView exposait les formes du fond derrière
-     les cartes translucides et produisait des artefacts visuels au redimensionnement. */
   animation-play-state: paused !important;
+  filter: none !important;
 }
 
 body:has(input:focus, textarea:focus, select:focus) .carte-post,
 body:has(input:focus, textarea:focus, select:focus) .carte {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
   animation: none !important;
 }
 
@@ -639,56 +610,4 @@ select {
   .logo-petit { font-size: 16px; }
   .barre-nav-droite { gap: 5px; }
   .bouton-cloche, .barre-nav .bouton-icone { width: 34px; height: 34px; }
-}
-
-
-/* Android/WebView : empêcher les libellés longs de pousser les cartes hors écran. */
-.carte button,
-.carte-post button,
-.etape-auth button,
-.carte a,
-.carte-post a,
-.etape-auth a {
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: normal;
-}
-.carte button > span,
-.carte-post button > span,
-.etape-auth button > span,
-.carte a > span,
-.carte-post a > span {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.carte-post .discussion-actions-classe,
-.carte-post .discussion-ouvrir-groupe,
-.carte-post .discussion-ouvrir-classe {
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
-}
-.discussion-ouvrir-groupe .discussion-non-lus {
-  display: inline-flex;
-  flex: 0 0 auto;
-  min-width: 22px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-  margin-left: auto;
-  padding: 0 7px;
-  border-radius: 999px;
-  color: #211c17;
-  background: var(--brown);
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 360px) {
-  .discussion-ouvrir-groupe { gap: 7px; padding-left: 10px; padding-right: 10px; }
 }

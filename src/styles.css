@@ -5290,3 +5290,79 @@ button:disabled {
   .salle-annonces .annonce-editeur-admin > .bouton-admin { width: 100%; }
   .salle-annonces .annonce-historique-admin .ligne-annonce-admin { align-items: flex-start; }
 }
+
+
+/* GRIND 4.0 — invitations pédagogiques et image partagée */
+.grind-invitations-recue,
+.grind-gestion-invitations {
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid rgba(151, 112, 77, .22);
+  border-radius: 14px;
+  background: rgba(250, 246, 239, .96);
+  color: #493a2d;
+}
+.grind-invitations-recue > strong,
+.grind-professeur-recherche-entete > strong { display: block; margin-bottom: 8px; color: #493a2d; }
+.grind-invitation-ligne,
+.grind-professeur-resultat,
+.grind-invitation-attente {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+  padding: 8px 0; border-top: 1px solid rgba(151,112,77,.15);
+}
+.grind-invitation-ligne > div,
+.grind-professeur-resultat > div { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.grind-invitation-ligne small,
+.grind-professeur-resultat small,
+.grind-invitation-attente { color: #786653; font-size: 12px; }
+.grind-invitation-ligne button,
+.grind-professeur-resultat button,
+.grind-inviter-membre button {
+  border: 0; border-radius: 9px; padding: 8px 11px; background: #75583e; color: #fff;
+  font-weight: 600; font-size: 12px;
+}
+.grind-invitation-professeur { margin-bottom: 8px; }
+.grind-inviter-membre { display: flex; gap: 8px; margin-top: 6px; }
+.grind-inviter-membre input,
+.grind-professeur-recherche input,
+.grind-professeur-recherche select {
+  width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid rgba(151,112,77,.28);
+  border-radius: 9px; background: #fffdfa; color: #493a2d;
+}
+.grind-professeur-recherche { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border-radius: 11px; background: rgba(255,255,255,.72); }
+.grind-professeur-recherche-entete { display: flex; align-items: center; justify-content: space-between; }
+.grind-image-classe { position: relative; z-index: 4; display: flex; align-items: center; gap: 10px; max-width: min(260px, 45vw); padding: 7px; border: 1px solid rgba(151,112,77,.24); border-radius: 12px; background: rgba(250,246,239,.94); color: #493a2d; }
+.grind-image-classe-vignette { width: 54px; height: 54px; flex: 0 0 54px; overflow: hidden; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px; background: #e9dfd1; color: #71563e; }
+.grind-image-classe-vignette img { width: 100%; height: 100%; object-fit: cover; }
+.grind-image-classe-vignette span { display: grid; gap: 3px; font-size: 9px; }
+.grind-image-classe-actions { display: grid; gap: 5px; min-width: 0; }
+.grind-image-classe-actions small { font-size: 11px; color: #66513e; }
+.grind-image-classe-modifier { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 5px 8px; border-radius: 8px; background: #75583e; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer; }
+.grind-image-classe-plein-ecran { position: fixed; inset: 0; z-index: 10050; display: grid; place-items: center; padding: 24px; background: rgba(15,12,10,.92); }
+.grind-image-classe-plein-ecran img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.grind-image-classe-fermer { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: #f7f1e8; color: #493a2d; font-size: 18px; }
+.badge-professeur-post { display: inline-flex; align-items: center; margin-left: 6px; padding: 2px 6px; border-radius: 6px; background: #efe5d8; color: #75583e; font-size: 10px; font-weight: 700; vertical-align: middle; }
+
+/* GRIND 4.0 — choix de compte, sécurité et informations professeur */
+.grind-auth-role-choice { display: grid; gap: 10px; }
+.grind-auth-role-option {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 14px;
+  border: 1px solid rgba(151,112,77,.22); border-radius: 12px; background: #fbf7f1; color: #493a2d;
+  text-align: left; cursor: pointer;
+}
+.grind-auth-role-option > i:first-child { width: 24px; color: #806044; font-size: 18px; }
+.grind-auth-role-option span { flex: 1; display: grid; gap: 3px; }
+.grind-auth-role-option small { color: #806f5d; font-size: 11px; }
+.champ-auth-matieres {
+  width: 100%; min-height: 62px; resize: vertical; padding: 11px 12px; border: 1px solid rgba(151,112,77,.28);
+  border-radius: 10px; background: #fffdfa; color: #493a2d; font: inherit;
+}
+.grind-professeur-intro { position: relative; padding: 14px 42px 14px 14px; background: #f5eee4; color: #493a2d; border: 1px solid rgba(151,112,77,.25); }
+.grind-professeur-intro p { margin: 5px 0 0; color: #715d49; font-size: 12px; }
+.grind-professeur-intro > button { position: absolute; top: 8px; right: 8px; }
+.grind-pin-settings form { display: grid; gap: 9px; }
+.grind-pin-settings label { display: grid; gap: 5px; font-size: 12px; color: var(--text-dim); }
+.grind-pin-settings input { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); color: var(--text); }
+.grind-pin-status { margin: 6px 0 12px; font-size: 12px; color: var(--text-dim); }
+.grind-pin-settings form > button { width: fit-content; padding: 9px 13px; border: 0; border-radius: 9px; background: #75583e; color: #fff; font-weight: 600; }
+.grind-image-classe { position: absolute; top: max(54px, calc(var(--grind-safe-top) + 48px)); left: max(12px, var(--grind-safe-left)); }

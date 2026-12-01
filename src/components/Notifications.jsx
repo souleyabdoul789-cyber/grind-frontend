@@ -53,6 +53,8 @@ export default function Notifications({ sessionToken }) {
       } catch {}
     } else if (type === "nouveau_membre_classe" && data.classe_id) {
       window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(data.classe_id) } }));
+    } else if ((type === "invitation_classe" || type === "invitation_professeur") || data.resource_type === "classe_invitation") {
+      window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(data.classe_id || 0), invitations: true } }));
     } else if (type === "support_reponse") {
       window.dispatchEvent(new CustomEvent("grind-open-support", { detail: { conversation_id: Number(data.conversation_id || 0) } }));
     } else if ((type === "nouvelle_demande" || type === "participant_rejoint") && data.demande_id) {
@@ -208,10 +210,6 @@ export default function Notifications({ sessionToken }) {
 
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data);
-      if (data.type === "annonce") {
-        // Le bandeau du fil se met à jour dès la réception de l'annonce.
-        window.dispatchEvent(new CustomEvent("grind-annonce-publiee", { detail: { annonce_id: Number(data.id) } }));
-      }
       // L'annonce arrive avec son numéro dans `id` : on le range dans `numero`
       // avant de donner à la notification son identifiant local.
       const base = data.type === "annonce" ? { ...data, numero: data.id } : data;
@@ -314,6 +312,10 @@ export default function Notifications({ sessionToken }) {
       const nom = n.acteur_nom || n.acteur || "Un membre";
       if (n.eventType === "message_classe") return `Classe · ${n.classe_nom || "Discussion"}`;
       if (n.eventType === "nouveau_membre_classe") return `Classe · ${n.classe_nom || "Nouvelle adhésion"}`;
+      if (n.eventType === "invitation_classe") return `Invitation à rejoindre · ${n.classe_nom || "une classe"}`;
+      if (n.eventType === "invitation_professeur") return `Invitation comme professeur · ${n.classe_nom || "une classe"}`;
+      if (n.eventType === "invitation_acceptee") return `${nom} a accepté ton invitation`;
+      if (n.eventType === "invitation_refusee") return `${nom} a refusé ton invitation`;
       if (n.eventType === "mention") return `${nom} t’a mentionné`;
       if (n.eventType === "mention_classe") return `${nom} t’a mentionné dans une discussion de classe`;
       if (n.eventType === "like_publication") return `${nom} a aimé ta publication`;
@@ -369,9 +371,10 @@ export default function Notifications({ sessionToken }) {
                   if (n.resource_type === "library_document") window.dispatchEvent(new CustomEvent("grind-open-library-doc", { detail: n.resource_id }));
                   else if (n.resource_type === "classe_discussion_message" && n.classe_id) window.dispatchEvent(new CustomEvent("grind-open-discussion", { detail: { classe_id: n.classe_id, message_id: n.resource_id } }));
                   else if (n.eventType === "nouveau_membre_classe" && n.classe_id) window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(n.classe_id) } }));
+                  else if (["invitation_classe", "invitation_professeur", "invitation_acceptee", "invitation_refusee"].includes(n.eventType)) window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(n.classe_id || 0), invitations: true } }));
                   else if (n.post_id) window.dispatchEvent(new CustomEvent("grind-navigate-post", { detail: { post_id: n.post_id, commentaire_id: n.commentaire_id || null } }));
                 }}>
-                  <i className={n.eventType === "mention" || n.eventType === "mention_classe" ? "fa-solid fa-at" : n.eventType?.includes("like") || n.eventType === "avis_doc" ? "fa-solid fa-heart" : n.eventType === "nouveau_membre_classe" ? "fa-solid fa-user-plus" : "fa-solid fa-comment"}></i><span><strong>{texteNotif(n)}</strong><small>{detailNotif(n)}</small></span>
+                  <i className={n.eventType === "mention" || n.eventType === "mention_classe" ? "fa-solid fa-at" : n.eventType?.includes("like") || n.eventType === "avis_doc" ? "fa-solid fa-heart" : n.eventType === "nouveau_membre_classe" || n.eventType?.startsWith("invitation_") ? "fa-solid fa-user-plus" : "fa-solid fa-comment"}></i><span><strong>{texteNotif(n)}</strong><small>{detailNotif(n)}</small></span>
                 </button>
               ) : n.type === "push" ? (
                 <button key={n.id} type="button" className="ligne-notif" onClick={() => { setOuvert(false); ouvrirCiblePush(n.data || {}); }}>

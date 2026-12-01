@@ -4,6 +4,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { ScreenOrientation } from "@capacitor/screen-orientation";
 import { obtenirJetonLiveKit, urlSession, obtenirAvatarDe, transfererProf, obtenirEtatSalle, modererMicroClasse } from "../api.js";
 import SceneClasse, { NB_SIEGES } from "./SceneClasse.jsx";
+import ImageClassePartagee from "./ImageClassePartagee.jsx";
 import FeuillePapier from "./FeuillePapier.jsx";
 import {
   capturerHistoriqueSalle,
@@ -301,6 +302,9 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
           if (msg.accepte) appliquerTransfertProf(msg);
         }
         if (msg.type === "prof-change") appliquerTransfertProf(msg);
+        if (msg.type === "class-image-update") {
+          setEtatSalle((prev) => prev ? { ...prev, image_url: msg.image_url, image_updated_at: msg.image_updated_at } : prev);
+        }
 
         if (msg.type === "tableau-invitation") {
           setTableauInvitation({
@@ -739,6 +743,12 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
 
   return (
     <div className="classe-jeu">
+      <ImageClassePartagee
+        sessionToken={sessionToken}
+        classeId={demandeId}
+        imageUrl={etatSalle?.image_url}
+        peutModifier={!!etatSalle && (!etatSalle.professeur_assigne_username || etatSalle.professeur_assigne_username === monUsername)}
+      />
       <SceneClasse
         occupants={occupants}
         prof={profInfos}

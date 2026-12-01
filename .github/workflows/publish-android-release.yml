@@ -89,10 +89,11 @@ jobs:
               "releaseTag": os.environ["RELEASE_TAG"],
               "generatedAt": datetime.now(timezone.utc).isoformat(),
               "releaseNotes": [
-                  "Téléchargement et installation de GRIND directement dans l'application.",
-                  "Détection des modifications de l'APK par empreinte SHA-256, même sans changement de version.",
-                  "Reprise de l'installation depuis le fichier conservé sur l'appareil.",
-                  "Annonces officielles disponibles hors ligne après leur première synchronisation.",
+                  "Comptes Professeur et matières enseignées, avec âge privé.",
+                  "Invitations de classe acceptées et gestion du professeur affecté.",
+                  "Image partagée de classe avec droits de modification contrôlés par le serveur.",
+                  "PIN désactivé par défaut ; activation et désactivation dans Réglages.",
+                  "Téléchargement et installation de GRIND directement dans l'application, vérifiés par SHA-256.",
               ],
           }
           Path("public/grind-update.json").write_text(

@@ -60,7 +60,7 @@ export default function EtapeNomProfil({ jetonInscription, onTermine }) {
       <div className="nom-profil-etape-icone"><i className="fa-solid fa-at" aria-hidden="true" /></div>
       <div className="nom-profil-etape-titre">Choisis ton nom de profil</div>
       <p className="nom-profil-etape-description">
-        C'est ton identifiant public sur GRIND. Il servira aux mentions, aux tags et à la connexion. Tu pourras le communiquer aux autres membres.
+        Ton identifiant public pour te connecter et être mentionné sur GRIND.
       </p>
 
       <label className="nom-profil-label" htmlFor="grind-nom-profil">Nom de profil</label>
@@ -102,7 +102,7 @@ export default function EtapeNomProfil({ jetonInscription, onTermine }) {
       <button className="nom-profil-valider" type="submit" disabled={!statutPositif || chargement || enregistrement}>
         {enregistrement ? <><span className="grind-spinner" /> Création du profil…</> : "Valider mon nom de profil"}
       </button>
-      <p className="nom-profil-note"><i className="fa-solid fa-shield-halved" aria-hidden="true" /> La disponibilité est contrôlée par le serveur au moment de la saisie et à la validation finale.</p>
+      <p className="nom-profil-note"><i className="fa-solid fa-shield-halved" aria-hidden="true" /> Vérifié par GRIND avant la création du compte.</p>
     </form>
   );
 }
