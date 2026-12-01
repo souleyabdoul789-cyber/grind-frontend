@@ -548,6 +548,17 @@ export function rejoindreClasse(sessionToken, codeInvitation) {
   return poster(`${GRIND_URL}/api/classes/rejoindre`, { session_token: sessionToken, code_invitation: codeInvitation });
 }
 
+export function apercuClasseInvitation(sessionToken, codeInvitation, signal) {
+      return poster(
+              `${GRIND_URL}/api/classes/apercu-invitation`,
+              { session_token: sessionToken, code_invitation: codeInvitation },
+              { signal }
+            );
+}
+      )
+}
+
+
 export async function listerMesClasses(sessionToken) {
   const res = await fetchApi(`${GRIND_URL}/api/classes/mes-classes?session_token=${encodeURIComponent(sessionToken)}`);
   const data = await res.json().catch(() => ({}));
