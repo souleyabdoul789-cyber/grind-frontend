@@ -10,24 +10,46 @@ export default function ProfilPublic({ username, onRetour, sessionToken, monUser
   const [profil, setProfil] = useState(null);
   const [avatarConfig, setAvatarConfig] = useState(null);
   const [chargement, setChargement] = useState(true);
+  const [erreur, setErreur] = useState("");
 
   useEffect(() => {
+    let actif = true;
     async function charger() {
-      const [resProfil, resAvatar] = await Promise.all([
-        obtenirProfilDe(username),
-        obtenirAvatarDe(username),
-      ]);
-      setProfil(resProfil);
-      setAvatarConfig(resAvatar.config);
-      setChargement(false);
+      setChargement(true);
+      setErreur("");
+      try {
+        const [resProfil, resAvatar] = await Promise.all([
+          obtenirProfilDe(username),
+          obtenirAvatarDe(username),
+        ]);
+        if (!actif) return;
+        setProfil(resProfil);
+        setAvatarConfig(resAvatar.config);
+      } catch (err) {
+        if (actif) setErreur(err.message || "Impossible de charger ce profil.");
+      } finally {
+        if (actif) setChargement(false);
+      }
     }
-    charger();
+    void charger();
+    return () => { actif = false; };
   }, [username]);
 
   if (chargement) {
     return (
       <div className="fil-actu">
         <div className="info"><i className="fa-solid fa-spinner fa-spin"></i> Chargement...</div>
+      </div>
+    );
+  }
+
+  if (erreur) {
+    return (
+      <div className="fil-actu">
+        <button type="button" className="lien" onClick={onRetour} style={{ marginBottom: 12 }}>
+          <i className="fa-solid fa-arrow-left"></i> Retour
+        </button>
+        <div className="erreur" role="alert">{erreur}</div>
       </div>
     );
   }

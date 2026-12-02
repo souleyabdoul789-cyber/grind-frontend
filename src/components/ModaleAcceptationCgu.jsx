@@ -32,11 +32,12 @@ export default function ModaleAcceptationCgu({ sessionToken, onAccepte, onRefuse
             <i className="fa-solid fa-file-contract"></i> Conditions d'utilisation
           </div>
           <p className="texte-modal">
-            GRIND a maintenant des règles de vie commune, un système de signalement et une
-            administration. Pour continuer à utiliser GRIND, lis et accepte les conditions d'utilisation.
+            GRIND a évolué. Cette version met à jour les conditions d'utilisation et la politique
+            de confidentialité, notamment pour les comptes professeur, les invitations de classe,
+            les mentions et la gestion des données. Consulte les deux documents avant de continuer.
           </p>
           <button type="button" className="lien" style={{ margin: "0 0 14px" }} onClick={() => setLecture(true)}>
-            <i className="fa-solid fa-book-open"></i> Lire les conditions
+            <i className="fa-solid fa-book-open"></i> Lire les CGU et la politique de confidentialité
           </button>
 
           {erreur && <div className="erreur" style={{ marginBottom: 10 }}>{erreur}</div>}

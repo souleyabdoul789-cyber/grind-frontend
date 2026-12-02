@@ -15,9 +15,9 @@ import ChampMention from "./ChampMention.jsx";
 import { ouvrirInvitationClasse } from "../classeInvitation.js";
 
 function rendreTexteAvecMentions(texte, onClicAuteur) {
-  const morceaux = String(texte || "").split(/(@[A-Za-z_]{3,24}|#[A-Za-z0-9_-]{11})/g);
+  const morceaux = String(texte || "").split(/(?<![A-Za-z0-9._-])(@[A-Za-z0-9][A-Za-z0-9._-]{1,22}[A-Za-z0-9](?![A-Za-z0-9_-])|#[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-]))/g);
   return morceaux.map((morceau, index) => {
-    if (/^@[A-Za-z_]{3,24}$/.test(morceau)) {
+    if (/^@[A-Za-z0-9][A-Za-z0-9._-]{1,22}[A-Za-z0-9]$/.test(morceau)) {
       return <button key={`${morceau}-${index}`} type="button" className="mention-profil" onClick={() => onClicAuteur?.(morceau.slice(1))}>{morceau}</button>;
     }
     if (/^#[A-Za-z0-9_-]{11}$/.test(morceau)) {

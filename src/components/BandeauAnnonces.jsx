@@ -87,7 +87,7 @@ export default function BandeauAnnonces({ sessionToken, monUsername, onVisibilit
   const visibles = useMemo(() => annonces
     .filter((a) => a.important || !masquees.has(Number(a.id)))
     .sort((a, b) => Number(!!b.important) - Number(!!a.important) || Number(!!b.epinglee) - Number(!!a.epinglee) || Number(b.id) - Number(a.id))
-    .slice(0, 3), [annonces, masquees]);
+    , [annonces, masquees]);
 
   useEffect(() => {
     onVisibiliteChange?.(visibles.length > 0);

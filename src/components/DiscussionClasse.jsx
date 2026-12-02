@@ -727,10 +727,17 @@ function LecteurVocal({ src, id, dureeInitiale = 0 }) {
   );
 }
 
+function estMentionneExactement(texte, username) {
+  const pseudo = String(username || "");
+  if (!pseudo) return false;
+  const echappe = pseudo.replace(/\./g, "\\.");
+  const motif = new RegExp("(^|[^A-Za-z0-9._-])@" + echappe + "(?=$|[^A-Za-z0-9_-])", "i");
+  return motif.test(String(texte || ""));
+}
 function TexteMessage({ texte, onProfil }) {
-  const fragments = String(texte || "").split(/(@[A-Za-z_]{3,24}|#[A-Za-z0-9_-]{11})/g);
+  const fragments = String(texte || "").split(/(?<![A-Za-z0-9._-])(@[A-Za-z0-9][A-Za-z0-9._-]{1,22}[A-Za-z0-9](?![A-Za-z0-9_-])|#[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-]))/g);
   return <>{fragments.map((part, index) => {
-    if (/^@[A-Za-z_]{3,24}$/.test(part)) {
+    if (/^@[A-Za-z0-9][A-Za-z0-9._-]{1,22}[A-Za-z0-9]$/.test(part)) {
       return <button type="button" className="discussion-mention-texte" key={`${part}-${index}`} onClick={() => onProfil?.(part.slice(1))}>{part}</button>;
     }
     if (/^#[A-Za-z0-9_-]{11}$/.test(part)) {
@@ -1330,7 +1337,7 @@ export default function DiscussionClasse({ sessionToken, classe, monUsername, me
           setMessagesEnAttente(prev => prev.filter(item => item.client_message_id !== data.message.client_message_id));
         }
         // Une nouvelle mention reçue pendant que le groupe est ouvert met à jour le compteur.
-        if (data.message.contenu?.toLowerCase().includes(`@${String(monUsername).toLowerCase()}`) && data.message.auteur !== monUsername) {
+        if (estMentionneExactement(data.message.contenu, monUsername) && data.message.auteur !== monUsername) {
           setMentionsNonLues(value => value + 1);
         }
       } else if (data.type === "message_updated" && data.message) {
@@ -1895,7 +1902,7 @@ export default function DiscussionClasse({ sessionToken, classe, monUsername, me
   }, [discussion?.id, messageAouvrirId, sessionToken, classe.classe_id]);
 
   useEffect(() => {
-    const match = texte.match(/(?:^|\s)@([A-Za-z_]*)$/);
+    const match = texte.match(/(?:^|\s)@([A-Za-z0-9._-]*)$/);
     if (!match) { setSuggestions([]); return; }
     const terme = match[1] || "";
     setSuggestions(membres.filter(m => m.username !== monUsername && (!terme || m.username.toLowerCase().startsWith(terme.toLowerCase()) || m.nom.toLowerCase().includes(terme.toLowerCase()))).slice(0, 12));
@@ -1920,7 +1927,7 @@ export default function DiscussionClasse({ sessionToken, classe, monUsername, me
   }
 
   function choisirMention(membre) {
-    const match = texte.match(/(?:^|\s)@[A-Za-z_]*$/);
+    const match = texte.match(/(?:^|\s)@[A-Za-z0-9._-]*$/);
     const prefix = match ? texte.slice(0, match.index + (match[0].startsWith(" ") ? 1 : 0)) : texte;
     setTexte(`${prefix}@${membre.username} `);
     setSuggestions([]);

@@ -7,7 +7,7 @@ export default function ChampMention({ sessionToken, value, onChange, placeholde
   const [suggestions, setSuggestions] = useState([]);
   const [actif, setActif] = useState(false);
   useEffect(() => {
-    const correspondance = String(value || "").match(/(?:^|\s)@([A-Za-z_]{0,24})$/);
+    const correspondance = String(value || "").match(/(?:^|\s)@([A-Za-z0-9._-]{0,24})$/);
     if (!correspondance) { setTerme(null); setActif(false); setSuggestions([]); return; }
     const t = correspondance[1] || ""; setTerme(t); setActif(true);
     let vivant = true;

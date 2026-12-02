@@ -978,8 +978,10 @@ export async function obtenirMonAvatar(sessionToken) {
 }
 
 export async function obtenirProfilDe(username) {
-  const res = await fetch(`${GRIND_URL}/api/profil/de/${encodeURIComponent(username)}`);
-  return res.json();
+  const res = await fetchApi(`${GRIND_URL}/api/profil/de/${encodeURIComponent(username)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Impossible de charger ce profil.");
+  return data;
 }
 
 export async function obtenirAvatarDe(username) {
