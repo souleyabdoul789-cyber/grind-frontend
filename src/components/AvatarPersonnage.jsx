@@ -168,7 +168,7 @@ export default function AvatarPersonnage({ config, parle = false, taille = 140, 
       </g>}
 
       {config?.lunettes && <g stroke="#2a2a35" strokeWidth="2.5" fill={config.lunettes === "lunettes_soleil" ? "#514d60" : "none"}>
-        {config.lunettes === "lunettes_monocle" ? <circle cx="97" cy="82" r="13"/> : <><rect x="49" y="71" width="28" height="22" rx={config.lunettes === "lunettes_ovales" ? 11 : 4}/><rect x="84" y="71" width="28" height="22" rx={config.lunettes === "lunettes_ovales" ? 11 : 4}/><path d="M76 81 L84 81" fill="none"/></>}
+        {config.lunettes === "lunettes_monocle" ? <circle cx="97" cy="82" r="13"/> : config.lunettes === "lunettes_rondes" ? <><circle cx="63" cy="82" r="12"/><circle cx="97" cy="82" r="12"/><path d="M75 82 L85 82" fill="none"/></> : <><rect x="49" y="71" width="28" height="22" rx={config.lunettes === "lunettes_ovales" ? 11 : 4}/><rect x="84" y="71" width="28" height="22" rx={config.lunettes === "lunettes_ovales" ? 11 : 4}/><path d="M76 81 L84 81" fill="none"/></>}
         {config.lunettes === "lunettes_etoile" && <path d="M63 69 L67 78 L77 79 L69 85 L71 95 L63 89 L55 95 L57 85 L49 79 L59 78 Z M97 69 L101 78 L111 79 L103 85 L105 95 L97 89 L89 95 L91 85 L83 79 L93 78 Z" fill="#e7c86c"/>}
       </g>}
       {extras.collier && <g fill="none" stroke={extras.collier.includes("echarpe") ? (extras.collier.endsWith("brun") ? "#a87954" : "#b39bcf") : "#d8bd74"} strokeWidth={extras.collier.includes("echarpe") ? 8 : 2.2}><path d="M61 117 Q80 145 99 117"/>{extras.collier === "collier_medaille" && <circle cx="80" cy="137" r="5" fill="#d8bd74"/>}</g>}
