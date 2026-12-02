@@ -1,17 +1,18 @@
 {
   "platform": "android",
   "packageName": "com.gsociety.grind",
-  "version": "3.0.4",
-  "versionCode": 30004,
+  "version": "4.0.0",
+  "versionCode": 40000,
   "downloadUrl": "https://github.com/souleyabdoul789-cyber/grind-frontend/releases/latest/download/GRIND.apk",
-  "sha256": "af6961e6c194ce85dbf63a5366a157296aa2d08035f78fbc278ed25b2d90e385",
-  "sizeBytes": 30107977,
-  "releaseTag": "grind-3.0.4-c46082505f46",
-  "generatedAt": "2026-11-30T14:59:41.624964+00:00",
+  "sha256": "714ff1fd8c3adb3317fcbe0c1c57bffc04089170c7f040f3a5495673cf1fd9b4",
+  "sizeBytes": 30256782,
+  "releaseTag": "grind-4.0.0-1da82dd5c9db",
+  "generatedAt": "2026-12-02T00:29:54.091380+00:00",
   "releaseNotes": [
-    "Téléchargement et installation de GRIND directement dans l'application.",
-    "Détection des modifications de l'APK par empreinte SHA-256, même sans changement de version.",
-    "Reprise de l'installation depuis le fichier conservé sur l'appareil.",
-    "Annonces officielles disponibles hors ligne après leur première synchronisation."
+    "Comptes Professeur et matières enseignées, avec âge privé.",
+    "Invitations de classe acceptées et gestion du professeur affecté.",
+    "Image partagée de classe avec droits de modification contrôlés par le serveur.",
+    "PIN désactivé par défaut ; activation et désactivation dans Réglages.",
+    "Téléchargement et installation de GRIND directement dans l'application, vérifiés par SHA-256."
   ]
 }
