@@ -274,6 +274,13 @@ export default function Notifications({ sessionToken }) {
 
   const nonLues = notifs.filter((n) => !n.lu).length;
 
+  useEffect(() => {
+    if (!ouvert) return undefined;
+    const overflowPrecedent = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = overflowPrecedent; };
+  }, [ouvert]);
+
   function ouvrirPanneau() {
     const ouvrir = !ouvert;
     panneauOuvertRef.current = ouvrir;
@@ -293,10 +300,15 @@ export default function Notifications({ sessionToken }) {
     }
   }
 
+  function fermerPanneau() {
+    panneauOuvertRef.current = false;
+    setOuvert(false);
+  }
+
   function ouvrirAnnonce(n) {
     memoriserNumero(n.numero || n.id || 0);
     setAnnonceOuverte(n);
-    setOuvert(false);
+    fermerPanneau();
   }
 
   function masquerAnnonce(id) {
@@ -354,53 +366,84 @@ export default function Notifications({ sessionToken }) {
     <div className="notifs-conteneur">
       <button className="bouton-cloche" onClick={ouvrirPanneau} type="button" aria-label="Notifications" aria-expanded={ouvert}>
         <i className="fa-solid fa-bell"></i>
-        {nonLues > 0 && <span className="badge-notif">{nonLues}</span>}
+        {nonLues > 0 && <span className="badge-notif">{nonLues > 99 ? "99+" : nonLues}</span>}
       </button>
 
       {ouvert && (
-        <div className="panneau-notifs">
-          {notifs.length === 0 ? (
-            <div className="notif-vide">
-              <i className="fa-regular fa-bell-slash"></i>
-              Rien pour l'instant
-            </div>
-          ) : (
-            notifs.map((n) =>
-              n.type === "persistante" ? (
-                <button key={n.id} type="button" className={`ligne-notif ${n.lu ? "" : "notification-non-lue"}`} onClick={async () => {
-                  if (!n.lu) marquerNotificationLue(sessionToken, n.notificationId).catch(() => {});
-                  setNotifs(prev => prev.map(x => x.id === n.id ? { ...x, lu: true } : x));
-                  setOuvert(false);
-                  if (n.resource_type === "library_document") window.dispatchEvent(new CustomEvent("grind-open-library-doc", { detail: n.resource_id }));
-                  else if (n.resource_type === "classe_discussion_message" && n.classe_id) window.dispatchEvent(new CustomEvent("grind-open-discussion", { detail: { classe_id: n.classe_id, message_id: n.resource_id } }));
-                  else if (n.eventType === "nouveau_membre_classe" && n.classe_id) window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(n.classe_id) } }));
-                  else if (["invitation_classe", "invitation_professeur", "invitation_acceptee", "invitation_refusee"].includes(n.eventType)) window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(n.classe_id || 0), invitations: true } }));
-                  else if (n.post_id) window.dispatchEvent(new CustomEvent("grind-navigate-post", { detail: { post_id: n.post_id, commentaire_id: n.commentaire_id || null } }));
-                }}>
-                  <i className={n.eventType === "mention" || n.eventType === "mention_classe" ? "fa-solid fa-at" : n.eventType?.includes("like") || n.eventType === "avis_doc" ? "fa-solid fa-heart" : n.eventType === "nouveau_membre_classe" || n.eventType?.startsWith("invitation_") ? "fa-solid fa-user-plus" : "fa-solid fa-comment"}></i><span><strong>{texteNotif(n)}</strong><small>{detailNotif(n)}</small></span>
-                </button>
-              ) : n.type === "push" ? (
-                <button key={n.id} type="button" className="ligne-notif" onClick={() => { setOuvert(false); ouvrirCiblePush(n.data || {}); }}>
-                  <i className="fa-solid fa-bell"></i>
-                  <span>{texteNotif(n)}<small>{n.body || "Ouvrir GRIND"}</small></span>
-                </button>
-              ) : n.type === "annonce" ? (
-                <button key={n.id} type="button" className={`ligne-notif ligne-notif-annonce ${n.important ? "ligne-notif-importante" : ""}`} onClick={() => ouvrirAnnonce(n)}>
-                  <i className="fa-solid fa-bullhorn"></i>
-                  <span>Annonce : {n.titre}{n.important ? <small> · IMPORTANT</small> : null}</span>
-                </button>
-              ) : (
-                <div key={n.id} className="ligne-notif">
-                  <i className="fa-solid fa-circle-notch"></i>
-                  {texteNotif(n)}
+        <div className="grind-notifications-overlay">
+          <section className="grind-notifications-screen" role="dialog" aria-modal="true" aria-label="Notifications">
+            <header className="grind-notifications-header">
+              <button
+                type="button"
+                className="grind-notifications-back"
+                onClick={fermerPanneau}
+                aria-label="Fermer les notifications"
+              >
+                <i className="fa-solid fa-arrow-left" />
+              </button>
+              <div className="grind-notifications-heading">
+                <h1>Notifications</h1>
+                <p>Les nouveautés et les activités de ton réseau GRIND</p>
+              </div>
+              <span className="grind-notifications-total">{notifs.length}</span>
+            </header>
+
+            <div className="grind-notifications-content">
+              <div className="grind-notifications-section-title">
+                <strong>Activité récente</strong>
+                <span>{notifs.length} élément{notifs.length > 1 ? "s" : ""}</span>
+              </div>
+
+              {notifs.length === 0 ? (
+                <div className="grind-notifications-empty">
+                  <span><i className="fa-regular fa-bell-slash" /></span>
+                  <strong>Rien pour l’instant</strong>
+                  <p>Tes nouvelles activités apparaîtront ici.</p>
                 </div>
-              )
-            )
-          )}
+              ) : (
+                <div className="grind-notifications-list">
+                  {notifs.map((n) =>
+                    n.type === "persistante" ? (
+                      <button key={n.id} type="button" className={`ligne-notif grind-notif-card ${n.lu ? "" : "notification-non-lue"}`} onClick={async () => {
+                        if (!n.lu) marquerNotificationLue(sessionToken, n.notificationId).catch(() => {});
+                        setNotifs(prev => prev.map(x => x.id === n.id ? { ...x, lu: true } : x));
+                        fermerPanneau();
+                        if (n.resource_type === "library_document") window.dispatchEvent(new CustomEvent("grind-open-library-doc", { detail: n.resource_id }));
+                        else if (n.resource_type === "classe_discussion_message" && n.classe_id) window.dispatchEvent(new CustomEvent("grind-open-discussion", { detail: { classe_id: n.classe_id, message_id: n.resource_id } }));
+                        else if (n.eventType === "nouveau_membre_classe" && n.classe_id) window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(n.classe_id) } }));
+                        else if (["invitation_classe", "invitation_professeur", "invitation_acceptee", "invitation_refusee"].includes(n.eventType)) window.dispatchEvent(new CustomEvent("grind-open-class", { detail: { classe_id: Number(n.classe_id || 0), invitations: true } }));
+                        else if (n.post_id) window.dispatchEvent(new CustomEvent("grind-navigate-post", { detail: { post_id: n.post_id, commentaire_id: n.commentaire_id || null } }));
+                      }}>
+                        <i className={n.eventType === "mention" || n.eventType === "mention_classe" ? "fa-solid fa-at" : n.eventType?.includes("like") || n.eventType === "avis_doc" ? "fa-solid fa-heart" : n.eventType === "nouveau_membre_classe" || n.eventType?.startsWith("invitation_") ? "fa-solid fa-user-plus" : "fa-solid fa-comment"}></i>
+                        <span><strong>{texteNotif(n)}</strong><small>{detailNotif(n)}</small></span>
+                        {!n.lu && <span className="grind-notification-dot" aria-label="Non lue" />}
+                      </button>
+                    ) : n.type === "push" ? (
+                      <button key={n.id} type="button" className="ligne-notif grind-notif-card" onClick={() => { fermerPanneau(); ouvrirCiblePush(n.data || {}); }}>
+                        <i className="fa-solid fa-bell"></i>
+                        <span><strong>{texteNotif(n)}</strong><small>{n.body || "Ouvrir GRIND"}</small></span>
+                      </button>
+                    ) : n.type === "annonce" ? (
+                      <button key={n.id} type="button" className={`ligne-notif grind-notif-card ligne-notif-annonce ${n.important ? "ligne-notif-importante" : ""}`} onClick={() => ouvrirAnnonce(n)}>
+                        <i className="fa-solid fa-bullhorn"></i>
+                        <span><strong>Annonce : {n.titre}</strong>{n.important ? <small>IMPORTANT</small> : null}</span>
+                      </button>
+                    ) : (
+                      <div key={n.id} className="ligne-notif grind-notif-card">
+                        <i className="fa-solid fa-circle-notch"></i>
+                        <span><strong>{texteNotif(n)}</strong></span>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
         </div>
       )}
 
       {annonceOuverte && <ModaleAnnonce annonce={annonceOuverte} onFermer={() => setAnnonceOuverte(null)} onMasquer={masquerAnnonce} />}
     </div>
   );
+}
 }

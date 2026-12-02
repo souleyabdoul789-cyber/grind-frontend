@@ -20,6 +20,7 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
   const [discussionActive, setDiscussionActive] = useState(null);
   const [messageInitialDiscussion, setMessageInitialDiscussion] = useState(null);
   const [profilConsulte, setProfilConsulte] = useState(null);
+  const [classePourInvitation, setClassePourInvitation] = useState(null);
   const [ouvertureSalleId, setOuvertureSalleId] = useState(null);
 
   const [formulaireOuvert, setFormulaireOuvert] = useState(codeAttente ? "rejoindre" : null);
@@ -51,7 +52,7 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
   const [classeASupprimer, setClasseASupprimer] = useState(null);
   const retourInterneRef = useRef({});
   retourInterneRef.current = {
-    qrClasse, classeASupprimer, profilConsulte, discussionActive, salleActive,
+    qrClasse, classeASupprimer, profilConsulte, classePourInvitation, discussionActive, salleActive,
     classeEnEdition, formulaireOuvert, scannerOuvert,
     actualiserClasses: () => charger({ silencieux: true }),
   };
@@ -159,6 +160,7 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
       if (vue.scannerOuvert) { setScannerOuvert(false); event.preventDefault(); return; }
       if (vue.qrClasse) { setQrClasse(null); event.preventDefault(); return; }
       if (vue.classeASupprimer) { setClasseASupprimer(null); event.preventDefault(); return; }
+      if (vue.classePourInvitation) { setClassePourInvitation(null); event.preventDefault(); return; }
       if (vue.profilConsulte) { setProfilConsulte(null); event.preventDefault(); return; }
       if (vue.discussionActive) {
         setDiscussionActive(null);
@@ -363,6 +365,20 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
     } catch (err) {
       setErreur(err.message);
     }
+  }
+
+  if (classePourInvitation) {
+    return (
+      <div className="fil-actu grind-invitation-page-shell">
+        <InvitationsClasse
+          classe={classePourInvitation}
+          sessionToken={sessionToken}
+          monUsername={monUsername}
+          onRetour={() => setClassePourInvitation(null)}
+          onChange={() => charger({ silencieux: true })}
+        />
+      </div>
+    );
   }
 
   if (profilConsulte) {
@@ -591,6 +607,17 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
                   {c.est_membre_classe === false && <span> · membre du groupe uniquement</span>}
                 </div>
               </div>
+              {(c.owner_username === monUsername || c.enseignant_assigne_username === monUsername) && (
+                <button
+                  className="classe-invitation-icon"
+                  type="button"
+                  onClick={() => setClassePourInvitation(c)}
+                  title="Inviter des élèves ou des professeurs"
+                  aria-label={`Inviter des personnes dans ${c.nom}`}
+                >
+                  <i className="fa-solid fa-user-plus" />
+                </button>
+              )}
               {c.owner_username === monUsername && !!c.code_invitation && <button className="classe-qr-action" type="button" onClick={() => setQrClasse(c)} title="Afficher le QR code de la classe" aria-label={`Afficher le QR code de ${c.nom}`}><i className="fa-solid fa-qrcode" /></button>}
               {c.owner_username === monUsername && (
                 <div className="badge-statut statut-ouverte">
@@ -613,8 +640,6 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
                 </button>
               </>
             )}
-
-            <InvitationsClasse classe={c} sessionToken={sessionToken} monUsername={monUsername} onChange={() => charger({ silencieux: true })} />
 
             <div className="discussion-actions-classe">
               {c.est_membre_discussion !== false ? (

@@ -660,6 +660,16 @@ export async function rechercherProfesseurs(sessionToken, q = "", matiere = "") 
   return data.professeurs || [];
 }
 
+export async function rechercherUtilisateursClasse(sessionToken, classeId, q = "") {
+  const url = new URL(`${GRIND_URL}/api/classes/${classeId}/utilisateurs/recherche`);
+  url.searchParams.set("session_token", sessionToken);
+  if (q) url.searchParams.set("q", q);
+  const res = await fetchApi(url);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible de rechercher les comptes GRIND.");
+  return data.utilisateurs || [];
+}
+
 export function inviterProfesseurClasse(sessionToken, classeId, username) {
   return poster(`${GRIND_URL}/api/classes/${classeId}/professeur/inviter`, { session_token: sessionToken, username });
 }

@@ -1,158 +1,272 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  rechercherProfesseurs,
+  rechercherUtilisateursClasse,
   inviterProfesseurClasse,
   annulerInvitationClasse,
   inviterMembresClasse,
   listerInvitationsEmises,
 } from "../api.js";
 
-export default function InvitationsClasse({ classe, sessionToken, monUsername, onChange }) {
+export default function InvitationsClasse({ classe, sessionToken, monUsername, onRetour, onChange }) {
+  const [utilisateurs, setUtilisateurs] = useState([]);
   const [emises, setEmises] = useState([]);
-  const [ouvert, setOuvert] = useState(false);
   const [recherche, setRecherche] = useState("");
-  const [matiere, setMatiere] = useState("");
-  const [professeurs, setProfesseurs] = useState([]);
-  const [chargement, setChargement] = useState(false);
+  const [chargement, setChargement] = useState(true);
   const [action, setAction] = useState("");
   const [erreur, setErreur] = useState("");
   const [message, setMessage] = useState("");
-  const [membreUsername, setMembreUsername] = useState("");
 
   const estOwner = classe.owner_username === monUsername;
   const estProfesseurAssigne = classe.enseignant_assigne_username === monUsername;
-  const peutInviterMembres = estOwner || estProfesseurAssigne;
+  const peutInviter = estOwner || estProfesseurAssigne;
   const invitationProfEnAttente = emises.find((x) => x.type === "professeur");
 
   const actualiser = useCallback(async () => {
+    if (!peutInviter) return;
     try {
-      const sortantes = peutInviterMembres ? await listerInvitationsEmises(sessionToken, classe.classe_id) : [];
+      const sortantes = await listerInvitationsEmises(sessionToken, classe.classe_id);
       setEmises(sortantes);
     } catch (err) {
-      setErreur(err.message || "Impossible de charger les invitations.");
+      setErreur(err.message || "Impossible de charger les invitations en attente.");
     }
-  }, [sessionToken, classe.classe_id, peutInviterMembres]);
+  }, [sessionToken, classe.classe_id, peutInviter]);
 
   useEffect(() => {
-    actualiser();
+    void actualiser();
   }, [actualiser]);
 
   useEffect(() => {
-    if (!ouvert || !estOwner || classe.enseignant_assigne_username) return undefined;
     let actif = true;
     const timer = window.setTimeout(() => {
       setChargement(true);
-      rechercherProfesseurs(sessionToken, recherche, matiere)
-        .then((items) => { if (actif) setProfesseurs(items); })
+      setErreur("");
+      rechercherUtilisateursClasse(sessionToken, classe.classe_id, recherche.trim())
+        .then((items) => { if (actif) setUtilisateurs(items); })
         .catch((err) => { if (actif) setErreur(err.message || "Recherche indisponible."); })
         .finally(() => { if (actif) setChargement(false); });
-    }, 220);
-    return () => { actif = false; window.clearTimeout(timer); };
-  }, [ouvert, estOwner, classe.enseignant_assigne_username, sessionToken, recherche, matiere]);
+    }, recherche.trim() ? 220 : 0);
+    return () => {
+      actif = false;
+      window.clearTimeout(timer);
+    };
+  }, [sessionToken, classe.classe_id, recherche]);
 
-
-  async function envoyerInvitationProfesseur(username) {
-    setAction(username); setErreur(""); setMessage("");
+  async function rafraichirResultats() {
     try {
-      await inviterProfesseurClasse(sessionToken, classe.classe_id, username);
-      setMessage(`Invitation envoyée à @${username}.`);
-      setOuvert(false);
-      await actualiser();
+      const [sortantes, comptes] = await Promise.all([
+        listerInvitationsEmises(sessionToken, classe.classe_id),
+        rechercherUtilisateursClasse(sessionToken, classe.classe_id, recherche.trim()),
+      ]);
+      setEmises(sortantes);
+      setUtilisateurs(comptes);
     } catch (err) {
-      setErreur(err.message || "Impossible d'envoyer l'invitation.");
-    } finally { setAction(""); }
+      setErreur(err.message || "Actualisation impossible.");
+    }
+    onChange?.();
   }
 
   async function annuler(id) {
-    setAction(String(id)); setErreur("");
+    setAction(`annuler-${id}`);
+    setErreur("");
+    setMessage("");
     try {
       await annulerInvitationClasse(sessionToken, id);
-      await actualiser();
       setMessage("Invitation annulée.");
+      await rafraichirResultats();
     } catch (err) {
       setErreur(err.message || "Impossible d'annuler l'invitation.");
-    } finally { setAction(""); }
+    } finally {
+      setAction("");
+    }
   }
 
-  async function inviterMembre(event) {
-    event.preventDefault();
-    const username = membreUsername.trim().replace(/^@/, "");
-    if (!username) return;
-    setAction("membre"); setErreur(""); setMessage("");
+  async function inviter(utilisateur) {
+    if (!utilisateur?.username || action) return;
+    setAction(utilisateur.username);
+    setErreur("");
+    setMessage("");
     try {
-      const resultat = await inviterMembresClasse(sessionToken, classe.classe_id, [username]);
-      const etat = resultat.resultats?.[0]?.status;
-      if (etat === "envoyee") setMessage(`Invitation envoyée à @${username}.`);
-      else if (etat === "deja_invite") setMessage(`@${username} a déjà une invitation en attente.`);
-      else if (etat === "deja_membre") setMessage(`@${username} est déjà membre.`);
-      else setMessage("Le compte indiqué est introuvable.");
-      setMembreUsername("");
-      await actualiser();
+      const inviterCommeProfesseur =
+        utilisateur.type_compte === "professeur"
+        && estOwner
+        && !classe.enseignant_assigne_username
+        && !invitationProfEnAttente;
+
+      if (inviterCommeProfesseur) {
+        await inviterProfesseurClasse(sessionToken, classe.classe_id, utilisateur.username);
+        setMessage(`Invitation de professeur envoyée à @${utilisateur.username}.`);
+      } else {
+        const resultat = await inviterMembresClasse(sessionToken, classe.classe_id, [utilisateur.username]);
+        const statut = resultat.resultats?.[0]?.status;
+        if (statut === "deja_membre") {
+          setMessage(`@${utilisateur.username} fait déjà partie de la classe.`);
+        } else if (statut === "deja_invite") {
+          setMessage(`@${utilisateur.username} a déjà une invitation en attente.`);
+        } else if (statut === "introuvable") {
+          throw new Error("Ce compte GRIND est introuvable.");
+        } else {
+          setMessage(`Invitation envoyée à @${utilisateur.username}.`);
+        }
+      }
+      await rafraichirResultats();
     } catch (err) {
-      setErreur(err.message || "Impossible d'inviter ce membre.");
-    } finally { setAction(""); }
+      setErreur(err.message || "Impossible d'envoyer l'invitation.");
+    } finally {
+      setAction("");
+    }
   }
 
-  const sujets = [...new Set(professeurs.flatMap((p) => p.matieres || []))].sort((a, b) => a.localeCompare(b, "fr"));
+  function actionUtilisateur(utilisateur) {
+    if (utilisateur.statut === "deja_membre") {
+      return (
+        <button
+          type="button"
+          className="grind-invitation-check"
+          disabled
+          title="Déjà membre de la classe"
+          aria-label={`@${utilisateur.username} est déjà membre`}
+        >
+          <i className="fa-solid fa-check" />
+        </button>
+      );
+    }
+    if (utilisateur.statut === "deja_invite" && utilisateur.invitation_id) {
+      return (
+        <button
+          type="button"
+          className="grind-invitation-check"
+          disabled={!!action}
+          onClick={() => annuler(utilisateur.invitation_id)}
+          title="Invitation envoyée — appuyer pour annuler"
+          aria-label={`Annuler l'invitation envoyée à @${utilisateur.username}`}
+        >
+          {action === `annuler-${utilisateur.invitation_id}`
+            ? <i className="fa-solid fa-circle-notch fa-spin" />
+            : <i className="fa-solid fa-check" />}
+        </button>
+      );
+    }
+
+    const autreProfesseurEnAttente = utilisateur.type_compte === "professeur"
+      && estOwner
+      && !classe.enseignant_assigne_username
+      && invitationProfEnAttente
+      && invitationProfEnAttente.username !== utilisateur.username;
+
+    if (autreProfesseurEnAttente) {
+      return <span className="grind-invitation-bloquee">Un professeur est déjà invité</span>;
+    }
+
+    return (
+      <button
+        type="button"
+        className="grind-invitation-send"
+        disabled={!!action}
+        onClick={() => inviter(utilisateur)}
+      >
+        {action === utilisateur.username
+          ? <><i className="fa-solid fa-circle-notch fa-spin" /> Envoi…</>
+          : <><i className="fa-solid fa-user-plus" /> Inviter</>}
+      </button>
+    );
+  }
 
   return (
-    <>
-      {peutInviterMembres && (
-        <section className="grind-gestion-invitations">
-          {estOwner && !classe.enseignant_assigne_username && (
-            <div className="grind-invitation-professeur">
-              {invitationProfEnAttente ? (
-                <div className="grind-invitation-attente">
-                  <span>Invitation en attente · @{invitationProfEnAttente.username}</span>
-                  <button type="button" className="bouton-retour" disabled={!!action} onClick={() => annuler(invitationProfEnAttente.id)}>Annuler</button>
-                </div>
-              ) : (
-                <button type="button" className="action-post" onClick={() => { setOuvert((v) => !v); setErreur(""); }}>
-                  <i className="fa-solid fa-chalkboard-user" /> Inviter un professeur
-                </button>
-              )}
-            </div>
-          )}
+    <section className="grind-invitation-page" aria-labelledby="grind-invitation-title">
+      <button type="button" className="grind-invitation-back" onClick={onRetour}>
+        <i className="fa-solid fa-arrow-left" /> Retour aux classes
+      </button>
 
-          {emises.filter((inv) => inv.type === "membre").length > 0 && (
-            <div className="grind-invitations-membres-emises">
-              <small>Invitations de membres en attente</small>
-              {emises.filter((inv) => inv.type === "membre").map((inv) => (
-                <div className="grind-invitation-attente" key={inv.id}>
-                  <span>{inv.nom} · @{inv.username}</span>
-                  <button type="button" className="bouton-retour" disabled={!!action} onClick={() => annuler(inv.id)}>Annuler</button>
-                </div>
-              ))}
-            </div>
-          )}
+      <header className="grind-invitation-heading">
+        <span className="grind-invitation-heading-icon"><i className="fa-solid fa-user-plus" /></span>
+        <div>
+          <h1 id="grind-invitation-title">Inviter dans la classe</h1>
+          <p>{classe.nom}</p>
+        </div>
+      </header>
 
-          <form className="grind-inviter-membre" onSubmit={inviterMembre}>
-            <input value={membreUsername} onChange={(e) => setMembreUsername(e.target.value)} placeholder="Nom de profil à inviter" aria-label="Nom de profil du membre à inviter" />
-            <button type="submit" disabled={action === "membre" || !membreUsername.trim()}>{action === "membre" ? "Envoi…" : "Inviter"}</button>
-          </form>
+      <div className="grind-invitation-search">
+        <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+        <input
+          type="search"
+          value={recherche}
+          onChange={(event) => setRecherche(event.target.value)}
+          placeholder="Rechercher par nom ou @nom_de_profil"
+          aria-label="Rechercher un élève ou un professeur par nom ou nom de profil"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        {recherche && (
+          <button type="button" onClick={() => setRecherche("")} aria-label="Effacer la recherche">
+            <i className="fa-solid fa-xmark" />
+          </button>
+        )}
+      </div>
 
-          {ouvert && estOwner && !classe.enseignant_assigne_username && (
-            <div className="grind-professeur-recherche">
-              <div className="grind-professeur-recherche-entete"><strong>Professeurs GRIND</strong><button type="button" className="bouton-retour" onClick={() => setOuvert(false)} aria-label="Fermer"><i className="fa-solid fa-xmark" /></button></div>
-              <input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Nom ou @profil" autoComplete="off" />
-              <select value={matiere} onChange={(e) => setMatiere(e.target.value)} aria-label="Filtrer par matière">
-                <option value="">Toutes les matières</option>
-                {sujets.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-              {chargement && <small>Recherche…</small>}
-              {!chargement && professeurs.length === 0 && <small>Aucun professeur trouvé.</small>}
-              {professeurs.map((p) => (
-                <div className="grind-professeur-resultat" key={p.username}>
-                  <div><b>{p.nom}</b><small>@{p.username} · {(p.matieres || []).join(", ")}</small></div>
-                  <button type="button" disabled={!!action} onClick={() => envoyerInvitationProfesseur(p.username)}>{action === p.username ? "Envoi…" : "Inviter"}</button>
-                </div>
-              ))}
+      <p className="grind-invitation-help">
+        Recherche instantanée parmi les élèves et les professeurs GRIND. Les suggestions s’affichent dès l’ouverture.
+      </p>
+
+      {message && <p className="grind-invitation-feedback is-success" role="status">{message}</p>}
+      {erreur && <p className="grind-invitation-feedback is-error" role="alert">{erreur}</p>}
+
+      {emises.length > 0 && (
+        <section className="grind-invitation-pending" aria-label="Invitations envoyées en attente">
+          <div className="grind-invitation-section-title">
+            <strong>Invitations en attente</strong>
+            <span>{emises.length}</span>
+          </div>
+          {emises.map((inv) => (
+            <div className="grind-invitation-pending-row" key={inv.id}>
+              <span>
+                <b>{inv.nom}</b>
+                <small>@{inv.username} · {inv.type === "professeur" ? "Professeur" : "Élève"}</small>
+              </span>
+              <button
+                type="button"
+                className="grind-invitation-cancel"
+                disabled={!!action}
+                onClick={() => annuler(inv.id)}
+              >
+                {action === `annuler-${inv.id}` ? "Annulation…" : "Annuler"}
+              </button>
             </div>
-          )}
-          {erreur && <p className="erreur" role="alert">{erreur}</p>}
-          {message && <p className="info" role="status">{message}</p>}
+          ))}
         </section>
       )}
-    </>
+
+      <section className="grind-invitation-results" aria-label="Résultats de recherche">
+        <div className="grind-invitation-section-title">
+          <strong>{recherche.trim() ? "Résultats" : "Suggestions"}</strong>
+          {!chargement && <span>{utilisateurs.length}</span>}
+        </div>
+
+        {chargement ? (
+          <div className="grind-invitation-empty"><i className="fa-solid fa-circle-notch fa-spin" /> Recherche des comptes GRIND…</div>
+        ) : utilisateurs.length === 0 ? (
+          <div className="grind-invitation-empty">
+            <i className="fa-solid fa-user-magnifying-glass" />
+            {recherche.trim() ? "Aucun compte ne correspond à cette recherche." : "Aucune suggestion disponible pour le moment."}
+          </div>
+        ) : (
+          <div className="grind-invitation-user-list">
+            {utilisateurs.map((utilisateur) => (
+              <article className="grind-invitation-user" key={utilisateur.username}>
+                <span className="grind-invitation-avatar">
+                  {String(utilisateur.nom || utilisateur.username).trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="grind-invitation-user-details">
+                  <strong>{utilisateur.nom || utilisateur.username}</strong>
+                  <small>@{utilisateur.username}</small>
+                  <em>{utilisateur.type_compte === "professeur" ? "Professeur" : "Élève"}</em>
+                </span>
+                {actionUtilisateur(utilisateur)}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </section>
   );
 }
