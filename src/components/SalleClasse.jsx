@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { ScreenOrientation } from "@capacitor/screen-orientation";
-import { obtenirJetonLiveKit, urlSession, obtenirAvatarDe, transfererProf, obtenirEtatSalle, modererMicroClasse } from "../api.js";
+import { obtenirJetonLiveKit, signalerDiagnosticLiveKit, urlSession, obtenirAvatarDe, transfererProf, obtenirEtatSalle, modererMicroClasse } from "../api.js";
 import SceneClasse, { NB_SIEGES } from "./SceneClasse.jsx";
 import ImageClassePartagee from "./ImageClassePartagee.jsx";
 import FeuillePapier from "./FeuillePapier.jsx";
@@ -110,6 +110,22 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
   const eleveAuTableau = tableauDelegation?.statut === "actif"
     && tableauDelegation?.eleve_username === monUsername;
   const peutEcrireTableau = estProf || eleveAuTableau;
+
+  function enregistrerDiagnosticLiveKit(phase, error, serverUrl = "") {
+    let urlOrigin = "";
+    try { if (serverUrl) urlOrigin = new URL(serverUrl).origin; } catch {}
+    const diagnostic = {
+      phase,
+      error_name: String(error?.name || "").slice(0, 80),
+      error_message: String(error?.message || error || "").replace(/[\r\n]+/g, " ").slice(0, 240),
+      error_reason: String(error?.reason || error?.code || "").slice(0, 100),
+      error_status: Number.isFinite(Number(error?.status)) ? Number(error.status) : null,
+      url_origin: urlOrigin,
+      sdk_version: "livekit-client@2.5.7",
+    };
+    signalerDiagnosticLiveKit(sessionToken, demandeId, diagnostic).catch(() => {});
+  }
+
   const [estPaysage, setEstPaysage] = useState(
     window.matchMedia("(orientation: landscape)").matches
   );
@@ -245,6 +261,7 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
           setMicroMessage("Le professeur a temporairement coupé ton micro. Tu peux toujours écouter la classe.");
         }
       } catch (err) {
+        enregistrerDiagnosticLiveKit("class-state", err);
         setErreur(err.message || "Impossible de charger les données de la salle.");
         setConnexion("echec");
         return;
@@ -351,6 +368,7 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
           socket.addEventListener("error", () => { window.clearTimeout(timeout); reject(new Error("Connexion au canal de classe impossible.")); }, { once: true });
         });
       } catch (err) {
+        enregistrerDiagnosticLiveKit("class-websocket", err);
         setErreur(err.message);
         setConnexion("echec");
         return;
@@ -361,6 +379,7 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       try {
         jetonData = await obtenirJetonLiveKit(sessionToken, demandeId);
       } catch (err) {
+        enregistrerDiagnosticLiveKit("token", err);
         setErreur(err.message);
         setConnexion("echec");
         return;
@@ -405,6 +424,7 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       try {
         await room.connect(jetonData.url, jetonData.token);
       } catch (error) {
+        enregistrerDiagnosticLiveKit("room-connect", error, jetonData.url);
         const message = String(error?.message || error?.name || "").trim();
         const detail = message.toLowerCase();
         setErreur(detail.includes("room has exceeded its max participants")
@@ -782,12 +802,14 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
 
   return (
     <div className="classe-jeu">
-      <ImageClassePartagee
-        sessionToken={sessionToken}
-        classeId={demandeId}
-        imageUrl={etatSalle?.image_url}
-        peutModifier={!!etatSalle && (!etatSalle.professeur_assigne_username || etatSalle.professeur_assigne_username === monUsername)}
-      />
+      {!panneauOuvert && (
+        <ImageClassePartagee
+          sessionToken={sessionToken}
+          classeId={demandeId}
+          imageUrl={etatSalle?.image_url}
+          peutModifier={!!etatSalle && (!etatSalle.professeur_assigne_username || etatSalle.professeur_assigne_username === monUsername)}
+        />
+      )}
       <SceneClasse
         occupants={occupants}
         prof={profInfos}

@@ -719,13 +719,37 @@ export async function obtenirCapaciteVocale(sessionToken, classeId) {
 }
 
 export async function obtenirJetonLiveKit(sessionToken, classeId) {
-  const res = await fetch(`${GRIND_URL}/api/livekit/token`, {
+  const res = await fetchApi(`${GRIND_URL}/api/livekit/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_token: sessionToken, classe_id: classeId }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Impossible d'obtenir l'accès audio");
+  if (typeof data.token !== "string" || !data.token || typeof data.url !== "string" || !data.url) {
+    throw new Error("Le serveur LiveKit a renvoyé des identifiants audio incomplets.");
+  }
+  return data;
+}
+
+export async function signalerDiagnosticLiveKit(sessionToken, classeId, diagnostic) {
+  const res = await fetchApi(`${GRIND_URL}/api/livekit/client-diagnostic`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      session_token: sessionToken,
+      classe_id: classeId,
+      phase: diagnostic.phase,
+      error_name: diagnostic.error_name || "",
+      error_message: diagnostic.error_message || "",
+      error_reason: diagnostic.error_reason || "",
+      error_status: diagnostic.error_status ?? null,
+      url_origin: diagnostic.url_origin || "",
+      sdk_version: diagnostic.sdk_version || "livekit-client@2.5.7",
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible d'enregistrer le diagnostic LiveKit.");
   return data;
 }
 
