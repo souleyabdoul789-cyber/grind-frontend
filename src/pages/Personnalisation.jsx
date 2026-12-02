@@ -26,6 +26,7 @@ export default function Personnalisation({sessionToken, username="", onRetour=()
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [talk,setTalk]=useState(false);
+  const [previewOuvert,setPreviewOuvert]=useState(false);
   const backRef=useRef(onRetour);
   backRef.current=onRetour;
 
@@ -46,6 +47,15 @@ export default function Personnalisation({sessionToken, username="", onRetour=()
     if(sessionToken) void load(); else {setError("Session GRIND manquante.");setLoading(false);}
     return ()=>{active=false;};
   },[sessionToken]);
+
+  useEffect(()=>{
+    if(!previewOuvert)return undefined;
+    const fermerAvecEchap=e=>{if(e.key==="Escape")setPreviewOuvert(false);};
+    const fermerAvecRetour=e=>{if(e.defaultPrevented)return;e.preventDefault();setPreviewOuvert(false);};
+    window.addEventListener("keydown",fermerAvecEchap);
+    window.addEventListener("grind-back",fermerAvecRetour);
+    return ()=>{window.removeEventListener("keydown",fermerAvecEchap);window.removeEventListener("grind-back",fermerAvecRetour);};
+  },[previewOuvert]);
 
   useEffect(()=>{
     if(!standalone)return undefined;
@@ -93,14 +103,12 @@ export default function Personnalisation({sessionToken, username="", onRetour=()
   return <main className="fil-actu avatar-shop-page">
     <header className="avatar-shop-header">
       <div><p className="avatar-shop-eyebrow">GRIND STORE · APERÇU</p><h2>Personnalise ton avatar</h2><p>{newCount} nouveaux accessoires gratuits. Les achats seront reliés à GRIND Store plus tard.</p></div>
-      {standalone&&<button type="button" className="avatar-shop-back" onClick={onRetour}>Retour</button>}
-    </header>
-    <section className="avatar-shop-stage">
-      <div className="avatar-shop-preview" onClick={()=>setTalk(v=>!v)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setTalk(v=>!v);}}}>
-        <AvatarPersonnage config={config} taille={164} parle={talk}/>
+      <div className="avatar-shop-header-actions">
+        <button type="button" className="avatar-shop-preview-open" onClick={()=>setPreviewOuvert(true)}>Aperçu en direct</button>
+        {standalone&&<button type="button" className="avatar-shop-back" onClick={onRetour}>Retour</button>}
       </div>
-      <div className="avatar-shop-preview-copy"><strong>Aperçu en direct</strong><span>Touche l’avatar pour animer son aura.</span>{current&&<small>Équipé : {current.nom}</small>}</div>
-    </section>
+    </header>
+
     <div className="avatar-shop-toolbar">
       <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un accessoire…" aria-label="Rechercher un accessoire"/>
       <span>{filtered.length} article(s)</span>
@@ -127,6 +135,12 @@ export default function Personnalisation({sessionToken, username="", onRetour=()
       <button type="button" className="avatar-shop-secondary" disabled={!changed||saving} onClick={()=>{setConfig(clone(initial));setMessage("Aperçu réinitialisé.");setError("");}}>Annuler les changements</button>
       <button type="button" disabled={!changed||saving} onClick={save}>{saving?"Enregistrement…":"Enregistrer l’avatar"}</button>
     </footer>
+    {previewOuvert&&<div className="avatar-shop-fullscreen" role="dialog" aria-modal="true" aria-label="Aperçu en direct de l’avatar">
+      <header className="avatar-shop-fullscreen-header"><div><strong>Aperçu en direct</strong><span>Ton avatar reflète immédiatement les accessoires sélectionnés.</span></div><button type="button" onClick={()=>setPreviewOuvert(false)} aria-label="Fermer l’aperçu">Fermer</button></header>
+      <button type="button" className="avatar-shop-fullscreen-stage" onClick={()=>setTalk(v=>!v)} aria-label="Animer l’aura de l’avatar"><AvatarPersonnage config={config} taille={260} parle={talk}/></button>
+      <p className="avatar-shop-fullscreen-hint">Touche l’avatar pour animer son aura.</p>
+      {current&&<p className="avatar-shop-fullscreen-equipped">Équipé : {current.nom}</p>}
+    </div>}
     {error&&<p className="avatar-shop-error" role="alert">{error}</p>}
     {message&&<p className="avatar-shop-message" role="status">{message}</p>}
   </main>;
