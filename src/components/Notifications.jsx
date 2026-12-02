@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { urlNotifs, listerAnnonces, listerNotifications, marquerNotificationLue, marquerToutesNotificationsLues, enregistrerJetonPush } from "../api.js";
 import ModaleAnnonce from "./ModaleAnnonce.jsx";
 import { Capacitor } from "@capacitor/core";
@@ -386,7 +387,7 @@ export default function Notifications({ sessionToken }) {
         {nonLues > 0 && <span className="badge-notif">{nonLues > 99 ? "99+" : nonLues}</span>}
       </button>
 
-      {ouvert && (
+      {ouvert && createPortal(
         <div className="grind-notifications-overlay">
           <section className="grind-notifications-screen" role="dialog" aria-modal="true" aria-label="Notifications">
             <header className="grind-notifications-header">
@@ -456,10 +457,14 @@ export default function Notifications({ sessionToken }) {
               )}
             </div>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {annonceOuverte && <ModaleAnnonce annonce={annonceOuverte} onFermer={() => setAnnonceOuverte(null)} onMasquer={masquerAnnonce} />}
+      {annonceOuverte && createPortal(
+        <ModaleAnnonce annonce={annonceOuverte} onFermer={() => setAnnonceOuverte(null)} onMasquer={masquerAnnonce} />,
+        document.body
+      )}
     </div>
   );
 }

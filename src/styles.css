@@ -5468,13 +5468,31 @@ button:disabled {
 
 /* GRIND — notifications : page dédiée, hiérarchie visuelle et cartes lisibles */
 .grind-notifications-overlay {
-  position: fixed; inset: 0; z-index: 10060; display: flex; justify-content: center;
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  display: flex;
+  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-  background: rgba(12,10,14,.78); backdrop-filter: blur(10px);
+  background: #f5f0e8;
+  isolation: isolate;
 }
 .grind-notifications-screen {
-  display: flex; flex: 1; flex-direction: column; width: min(100%, 760px); min-width: 0; min-height: 0;
-  overflow: hidden; background: #f5f0e8; color: #493a2d; box-shadow: 0 14px 50px rgba(0,0,0,.28);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: min(100%, 760px);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #f5f0e8;
+  color: #493a2d;
+  box-shadow: 0 14px 50px rgba(0,0,0,.18);
 }
 .grind-notifications-header {
   position: relative; z-index: 2; display: flex; align-items: center; gap: 12px;
