@@ -44,6 +44,7 @@ export default function AvatarDessus({ config, parle = false }) {
         </>
       )}
 
+      {["sac_dos","sac_bandouliere"].includes(config?.accessoires?.sac) && <g><rect x="-24" y="20" width="48" height="31" rx="9" fill="#8a654c" stroke="#59483d" strokeWidth="2"/>{config.accessoires.sac === "sac_bandouliere" && <path d="M-20 4 Q0 27 21 47" stroke="#59483d" strokeWidth="5" fill="none"/>}</g>}
       {/* Épaules / dos */}
       <ellipse cx="0" cy="24" rx={demi} ry="17" fill={couleurTorse} />
       <ellipse cx="0" cy="19" rx={demi - 7} ry="7" fill="#ffffff" opacity={veste ? 0.06 : 0.22} />
@@ -80,6 +81,9 @@ export default function AvatarDessus({ config, parle = false }) {
         </g>
       )}
 
+      {config?.chapeau === "chapeau_bonnet" && <circle cx="0" cy="0" r="19" fill="#a994c5"/>}
+      {config?.chapeau === "chapeau_couronne" && <path d="M-14 -11 L-10 -24 L0 -15 L10 -24 L14 -11 Z" fill="#e4bd55"/>}
+      {config?.chapeau === "chapeau_bandeau" && <path d="M-17 -7 Q0 -13 17 -7 L17 0 Q0 -6 -17 0 Z" fill="#b59acb"/>}
       {/* Visière de la casquette (dépasse devant la tête) */}
       {config?.chapeau === "chapeau_casquette" && (
         <path d="M -12 -13 Q 0 -31 12 -13 Z" fill="#6a4c39" />

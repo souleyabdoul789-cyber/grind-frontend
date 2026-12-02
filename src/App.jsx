@@ -7,6 +7,7 @@ import Questionnaire from "./pages/Questionnaire.jsx";
 import FilActu from "./pages/FilActu.jsx";
 import Classes from "./pages/Classes.jsx";
 import Profil from "./pages/Profil.jsx";
+import Personnalisation from "./pages/Personnalisation.jsx";
 import Reglages from "./pages/Reglages.jsx";
 import BureauAdmin from "./pages/BureauAdmin.jsx";
 import ModaleAcceptationCgu from "./components/ModaleAcceptationCgu.jsx";
@@ -78,6 +79,18 @@ export default function App() {
     ongletActifRef.current = cible;
     setOngletEtat(cible);
   }, []);
+  const revenirOngletPrecedent = useCallback(() => {
+    const pile = pileOngletsRef.current;
+    if (pile.length > 1) {
+      const nouvellePile = pile.slice(0, -1);
+      const precedent = nouvellePile[nouvellePile.length - 1] || "fil";
+      pileOngletsRef.current = nouvellePile;
+      ongletActifRef.current = precedent;
+      setOngletEtat(precedent);
+      return;
+    }
+    setOnglet("profil");
+  }, [setOnglet]);
   useEffect(() => {
     const ouvrirInvitation = (event) => {
       const code = String(event.detail || "").trim();
@@ -316,12 +329,15 @@ export default function App() {
     const ouvrirClasse = () => setOnglet("classes");
     const ouvrirSupport = () => setOnglet("reglages");
     const ouvrirAide = () => setOnglet("fil");
+    const ouvrirShop = () => setOnglet("shop");
     window.addEventListener("grind-open-discussion", ouvrirDiscussion);
+    window.addEventListener("grind-open-shop", ouvrirShop);
     window.addEventListener("grind-open-class", ouvrirClasse);
     window.addEventListener("grind-open-support", ouvrirSupport);
     window.addEventListener("grind-open-help-request", ouvrirAide);
     return () => {
       window.removeEventListener("grind-open-discussion", ouvrirDiscussion);
+      window.removeEventListener("grind-open-shop", ouvrirShop);
       window.removeEventListener("grind-open-class", ouvrirClasse);
       window.removeEventListener("grind-open-support", ouvrirSupport);
       window.removeEventListener("grind-open-help-request", ouvrirAide);
@@ -837,6 +853,7 @@ export default function App() {
         <Classes sessionToken={sessionToken} monUsername={username} codeAttente={codeAttente} codeAttenteVersion={codeAttenteVersion} onCodeConsomme={consommerCode} discussionAouvrir={discussionAouvrir} onDiscussionOuverte={() => setDiscussionAouvrir(null)} onModeDiscussion={notifierModeDiscussion} />
       )}
       {onglet === "profil" && <Profil sessionToken={sessionToken} monUsername={username} />}
+      {onglet === "shop" && <Personnalisation sessionToken={sessionToken} username={username} standalone onRetour={revenirOngletPrecedent} />}
       {onglet === "reglages" && <Reglages sessionToken={sessionToken} monUsername={username} onDeconnexion={deconnecter} />}
       {onglet === "admin" && statut?.est_equipe && <BureauAdmin sessionToken={sessionToken} role={statut.role} />}
 

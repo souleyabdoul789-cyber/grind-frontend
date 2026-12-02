@@ -170,6 +170,12 @@ export default function Reglages({ sessionToken, monUsername, onDeconnexion }) {
         {!editionIdentite && identiteErreur && <p className="erreur" role="alert">{identiteErreur}</p>}
       </div>
 
+      <button type="button" className="carte-post bouton-lien-carte grind-shop-settings-entry" onClick={() => window.dispatchEvent(new Event("grind-open-shop"))}>
+        <i className="fa-solid fa-shirt" aria-hidden="true" />
+        <span className="grind-shop-settings-copy"><strong>GRIND Shop</strong><small>Personnalise ton avatar et équipe de nouveaux accessoires.</small></span>
+        <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+      </button>
+
       <section className="carte-post grind-pin-settings">
         <div className="sous-titre"><i className="fa-solid fa-shield-halved" /> Sécurité par PIN</div>
         <p className="grind-pin-status">{!etatPin ? "Vérification…" : etatPin.enabled ? "PIN activé · demandé à la connexion et toutes les 48 h" : etatPin.configured ? "PIN enregistré mais désactivé" : "Aucun PIN configuré"}</p>

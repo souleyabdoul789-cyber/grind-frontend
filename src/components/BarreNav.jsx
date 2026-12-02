@@ -35,6 +35,7 @@ const ONGLETS = [
 
 const ENTREES_MENU = [
   { cle: "profil", icone: "fa-solid fa-user", label: "Profil", desc: "Ton profil et tes publications" },
+  { cle: "shop", icone: "fa-solid fa-shirt", label: "Shop", desc: "Accessoires et personnalisation de ton avatar" },
   { cle: "reglages", icone: "fa-solid fa-gear", label: "Paramètres", desc: "Contact, conditions, déconnexion" },
   { cle: "comptes", icone: "fa-solid fa-users", label: "Ajouter un compte", desc: "Gérer les comptes de cet appareil" },
 ];
