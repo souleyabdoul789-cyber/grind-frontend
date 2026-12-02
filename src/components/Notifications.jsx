@@ -278,7 +278,24 @@ export default function Notifications({ sessionToken }) {
     if (!ouvert) return undefined;
     const overflowPrecedent = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = overflowPrecedent; };
+
+    const gererRetourAndroid = (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      fermerPanneau();
+    };
+    const gererEchap = (event) => {
+      if (event.key === "Escape") fermerPanneau();
+    };
+
+    window.addEventListener("grind-back", gererRetourAndroid);
+    window.addEventListener("keydown", gererEchap);
+    return () => {
+      window.removeEventListener("grind-back", gererRetourAndroid);
+      window.removeEventListener("keydown", gererEchap);
+      document.body.style.overflow = overflowPrecedent;
+      panneauOuvertRef.current = false;
+    };
   }, [ouvert]);
 
   function ouvrirPanneau() {
