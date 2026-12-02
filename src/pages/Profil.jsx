@@ -53,6 +53,7 @@ export default function Profil({ sessionToken, monUsername }) {
     return (
       <Personnalisation
         sessionToken={sessionToken}
+        username={monUsername}
         onRetour={() => {
           setPersonnalisationOuverte(false);
           chargerTout();

@@ -13,6 +13,16 @@ export default function AvatarIcone({ username, taille = 28, config = null, onCl
   const [cfg, setCfg] = useState(config || cacheAvatars.get(username) || null);
 
   useEffect(() => {
+    const actualiserCache = (event) => {
+      if (event.detail?.username !== username || !event.detail?.config) return;
+      cacheAvatars.set(username, event.detail.config);
+      setCfg(event.detail.config);
+    };
+    window.addEventListener("grind-avatar-updated", actualiserCache);
+    return () => window.removeEventListener("grind-avatar-updated", actualiserCache);
+  }, [username]);
+
+  useEffect(() => {
     if (config) {
       setCfg(config);
       return undefined;

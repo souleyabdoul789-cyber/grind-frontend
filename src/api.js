@@ -978,13 +978,17 @@ export function urlSession(sessionToken, demandeId, estClasse = false) {
 // ---------- Avatar ----------
 
 export async function obtenirCatalogueAvatar() {
-  const res = await fetch(`${GRIND_URL}/api/avatar/catalogue`);
-  return res.json();
+  const res = await fetchApi(`${GRIND_URL}/api/avatar/catalogue`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible de charger le catalogue.");
+  return data;
 }
 
 export async function obtenirMonAvatar(sessionToken) {
-  const res = await fetch(`${GRIND_URL}/api/avatar/moi?session_token=${encodeURIComponent(sessionToken)}`);
-  return res.json();
+  const res = await fetchApi(`${GRIND_URL}/api/avatar/moi?session_token=${encodeURIComponent(sessionToken)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible de charger ton avatar.");
+  return data;
 }
 
 export async function obtenirProfilDe(username, sessionToken) {
@@ -995,12 +999,14 @@ export async function obtenirProfilDe(username, sessionToken) {
 }
 
 export async function obtenirAvatarDe(username) {
-  const res = await fetch(`${GRIND_URL}/api/avatar/de/${encodeURIComponent(username)}`);
-  return res.json();
+  const res = await fetchApi(`${GRIND_URL}/api/avatar/de/${encodeURIComponent(username)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible de charger cet avatar.");
+  return data;
 }
 
 export async function enregistrerAvatar(sessionToken, config) {
-  const res = await fetch(`${GRIND_URL}/api/avatar`, {
+  const res = await fetchApi(`${GRIND_URL}/api/avatar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_token: sessionToken, ...config }),

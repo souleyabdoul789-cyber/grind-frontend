@@ -1,145 +1,133 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { obtenirCatalogueAvatar, obtenirMonAvatar, enregistrerAvatar } from "../api.js";
 import AvatarPersonnage from "../components/AvatarPersonnage.jsx";
+import "./avatar-shop.css";
 
 const CATEGORIES = [
-  { cle: "genre", label: "Genre", icone: "fa-solid fa-venus-mars" },
-  { cle: "cheveux", label: "Cheveux", icone: "fa-solid fa-scissors" },
-  { cle: "vetement", label: "Tenue", icone: "fa-solid fa-shirt" },
-  { cle: "chaussures", label: "Chaussures", icone: "fa-solid fa-shoe-prints" },
-  { cle: "gants", label: "Gants", icone: "fa-solid fa-hand" },
-  { cle: "chapeau", label: "Chapeau", icone: "fa-solid fa-hat-cowboy" },
-  { cle: "lunettes", label: "Lunettes", icone: "fa-solid fa-glasses" },
-  { cle: "couleur_aura", label: "Aura", icone: "fa-solid fa-sparkles" },
+  ["tous","Tout"],["cheveux","Cheveux"],["chapeau","Chapeaux"],["lunettes","Lunettes"],
+  ["vetement","Tenues"],["chaussures","Chaussures"],["gants","Gants"],["collier","Colliers"],
+  ["visage_accessoire","Visage"],["boucles","Boucles"],["poignet","Poignet"],["sac","Sacs"],
+  ["genre","Genre"],["corps","Silhouette"],["visage","Visage de base"],["couleur_aura","Aura"]
 ];
+const EXTRAS = new Set(["collier","visage_accessoire","boucles","poignet","sac"]);
+const OPTIONAL = new Set(["chapeau","lunettes","gants",...EXTRAS]);
+const clone = c => ({...c, accessoires:{...(c?.accessoires || {})}});
+const equipped = (c, cat) => EXTRAS.has(cat) ? c?.accessoires?.[cat] || null : c?.[cat] || null;
 
-export default function Personnalisation({ sessionToken, onRetour }) {
-  const [catalogue, setCatalogue] = useState([]);
-  const [itemsDebloques, setItemsDebloques] = useState([]);
-  const [config, setConfig] = useState(null);
-  const [categorieActive, setCategorieActive] = useState("genre");
-  const [chargement, setChargement] = useState(true);
-  const [enregistrementEnCours, setEnregistrementEnCours] = useState(false);
-  const [erreur, setErreur] = useState(null);
-  const [demoParle, setDemoParle] = useState(false);
+export default function Personnalisation({sessionToken, username="", onRetour=()=>{}, standalone=false}) {
+  const [catalogue,setCatalogue]=useState([]);
+  const [unlocks,setUnlocks]=useState([]);
+  const [config,setConfig]=useState(null);
+  const [initial,setInitial]=useState(null);
+  const [category,setCategory]=useState("tous");
+  const [search,setSearch]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const [talk,setTalk]=useState(false);
+  const backRef=useRef(onRetour);
+  backRef.current=onRetour;
 
-  useEffect(() => {
-    async function charger() {
-      const [cat, moi] = await Promise.all([obtenirCatalogueAvatar(), obtenirMonAvatar(sessionToken)]);
-      setCatalogue(cat.catalogue || []);
-      setItemsDebloques(moi.items_debloques || []);
-      setConfig(moi.config);
-      setChargement(false);
+  useEffect(()=>{
+    let active=true;
+    async function load(){
+      setLoading(true); setError("");
+      try {
+        const [cat,me]=await Promise.all([obtenirCatalogueAvatar(),obtenirMonAvatar(sessionToken)]);
+        if(!Array.isArray(cat.catalogue)||!me.config) throw new Error("Réponse du catalogue incomplète.");
+        if(!active)return;
+        const c=clone(me.config);
+        setCatalogue(cat.catalogue); setUnlocks(Array.isArray(me.items_debloques)?me.items_debloques:[]);
+        setConfig(c); setInitial(clone(c));
+      } catch(e){if(active)setError(e.message||"Chargement impossible.");}
+      finally{if(active)setLoading(false);}
     }
-    charger();
-  }, [sessionToken]);
+    if(sessionToken) void load(); else {setError("Session GRIND manquante.");setLoading(false);}
+    return ()=>{active=false;};
+  },[sessionToken]);
 
-  function choisir(categorie, itemId) {
-    setConfig((prev) => ({ ...prev, [categorie]: itemId }));
+  useEffect(()=>{
+    if(!standalone)return undefined;
+    const back=e=>{if(e.defaultPrevented)return;backRef.current?.();e.preventDefault();};
+    window.addEventListener("grind-back",back);
+    return ()=>window.removeEventListener("grind-back",back);
+  },[standalone]);
+
+  const filtered=useMemo(()=>{
+    const q=search.trim().toLocaleLowerCase("fr");
+    return catalogue.filter(x=>(category==="tous"||x.categorie===category)&&(!q||((x.nom||"")+" "+(x.description||"")).toLocaleLowerCase("fr").includes(q)));
+  },[catalogue,category,search]);
+  const changed=!!config&&!!initial&&JSON.stringify(config)!==JSON.stringify(initial);
+  const current=catalogue.find(x=>x.id===equipped(config,category));
+
+  function choose(item){
+    if(!item||!(item.gratuit||unlocks.includes(item.id)))return;
+    setMessage("");setError("");
+    setConfig(prev=>EXTRAS.has(item.categorie)
+      ? {...prev,accessoires:{...(prev.accessoires||{}),[item.categorie]:item.id}}
+      : {...prev,[item.categorie]:item.id});
+  }
+  function remove(cat){
+    setConfig(prev=>EXTRAS.has(cat)
+      ? {...prev,accessoires:{...(prev.accessoires||{}),[cat]:null}}
+      : {...prev,[cat]:null});
+  }
+  async function save(){
+    if(!config||saving)return;
+    setSaving(true);setError("");setMessage("");
+    try{
+      const result=await enregistrerAvatar(sessionToken,clone(config));
+      const next=clone(result.config||config);
+      setConfig(next);setInitial(clone(next));
+      window.dispatchEvent(new CustomEvent("grind-avatar-updated",{detail:{username,config:next}}));
+      setMessage("Avatar enregistré. Les accessoires sont équipés.");
+    }catch(e){setError(e.message||"Enregistrement impossible.");}
+    finally{setSaving(false);}
   }
 
-  function retirerOptionnel(categorie) {
-    setConfig((prev) => ({ ...prev, [categorie]: null }));
-  }
+  if(loading)return <div className="fil-actu avatar-shop-loading"><div className="info">Chargement du catalogue d’avatars…</div></div>;
+  if(!config)return <div className="fil-actu avatar-shop-page"><p className="avatar-shop-error" role="alert">{error||"Personnalisation indisponible."}</p></div>;
 
-  async function sauvegarder() {
-    setErreur(null);
-    setEnregistrementEnCours(true);
-    try {
-      await enregistrerAvatar(sessionToken, config);
-      onRetour();
-    } catch (err) {
-      setErreur(err.message);
-    } finally {
-      setEnregistrementEnCours(false);
-    }
-  }
-
-  if (chargement || !config) {
-    return <div className="fil-actu"><div className="info"><i className="fa-solid fa-spinner fa-spin"></i> Chargement...</div></div>;
-  }
-
-  const categorieInfo = CATEGORIES.find((c) => c.cle === categorieActive);
-  const itemsCategorie = catalogue.filter((i) => i.categorie === categorieActive);
-  const estOptionnelle = ["chapeau", "lunettes", "gants"].includes(categorieActive);
-  const palette = null;
-
-  return (
-    <div className="fil-actu">
-      <div className="apercu-avatar" onClick={() => setDemoParle((v) => !v)} style={{ cursor: "pointer" }}>
-        <AvatarPersonnage config={config} parle={demoParle} taille={160} />
+  const newCount=catalogue.filter(x=>x.nouveau).length;
+  return <main className="fil-actu avatar-shop-page">
+    <header className="avatar-shop-header">
+      <div><p className="avatar-shop-eyebrow">GRIND STORE · APERÇU</p><h2>Personnalise ton avatar</h2><p>{newCount} nouveaux accessoires gratuits. Les achats seront reliés à GRIND Store plus tard.</p></div>
+      {standalone&&<button type="button" className="avatar-shop-back" onClick={onRetour}>Retour</button>}
+    </header>
+    <section className="avatar-shop-stage">
+      <div className="avatar-shop-preview" onClick={()=>setTalk(v=>!v)} role="button" tabIndex={0} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setTalk(v=>!v);}}}>
+        <AvatarPersonnage config={config} taille={164} parle={talk}/>
       </div>
-      <div className="info" style={{ justifyContent: "center", marginBottom: 16 }}>
-        <i className="fa-solid fa-hand-pointer"></i> Touche l'avatar pour prévisualiser l'aura qui parle
-      </div>
-
-      <div className="onglets-categories">
-        {CATEGORIES.map((c) => (
-          <button
-            key={c.cle}
-            className={categorieActive === c.cle ? "onglet-feuille onglet-feuille-actif" : "onglet-feuille"}
-            onClick={() => setCategorieActive(c.cle)}
-            type="button"
-          >
-            <i className={c.icone}></i> {c.label}
-          </button>
-        ))}
-      </div>
-
-      {estOptionnelle && config[categorieActive] && (
-        <button className="action-post" style={{ marginBottom: 10 }} onClick={() => retirerOptionnel(categorieActive)} type="button">
-          <i className="fa-solid fa-ban"></i> Retirer
-        </button>
-      )}
-
-      {palette ? (
-        <div className="grille-couleurs">
-          {palette.map((hex) => (
-            <button
-              key={hex}
-              type="button"
-              className={`pastille-couleur ${config[categorieActive] === hex ? "pastille-couleur-active" : ""}`}
-              style={{ background: hex }}
-              onClick={() => choisir(categorieActive, hex)}
-              aria-label={hex}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="grille-items">
-          {itemsCategorie.map((item) => {
-            const debloque = itemsDebloques.includes(item.id);
-            const actif = config[categorieActive] === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`carte-item-avatar ${actif ? "carte-item-avatar-actif" : ""} ${!debloque ? "carte-item-avatar-verrouille" : ""}`}
-                onClick={() => debloque && choisir(categorieActive, item.id)}
-                disabled={!debloque}
-              >
-                {!debloque && <i className="fa-solid fa-lock icone-cadenas"></i>}
-                <i className={categorieInfo?.icone}></i>
-                <span>{item.nom}</span>
-                {!debloque && (
-                  <span className="badge-prix-g">
-                    <i className="fa-solid fa-coins"></i> {item.prix_g.toLocaleString("fr-FR")} G
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="rangee-boutons" style={{ marginTop: 20 }}>
-        <button type="button" className="bouton-retour" onClick={onRetour}>Annuler</button>
-        <button type="button" onClick={sauvegarder} disabled={enregistrementEnCours}>
-          {enregistrementEnCours ? <span className="grind-spinner" aria-label="Enregistrement" /> : "Enregistrer"}
-        </button>
-      </div>
-
-      {erreur && <div className="erreur"><i className="fa-solid fa-triangle-exclamation"></i>{erreur}</div>}
+      <div className="avatar-shop-preview-copy"><strong>Aperçu en direct</strong><span>Touche l’avatar pour animer son aura.</span>{current&&<small>Équipé : {current.nom}</small>}</div>
+    </section>
+    <div className="avatar-shop-toolbar">
+      <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un accessoire…" aria-label="Rechercher un accessoire"/>
+      <span>{filtered.length} article(s)</span>
     </div>
-  );
+    <nav className="avatar-shop-categories" aria-label="Catégories d’accessoires">
+      {CATEGORIES.map(([key,label])=><button key={key} type="button" className={category===key?"active":""} onClick={()=>setCategory(key)}>{label}</button>)}
+    </nav>
+    {OPTIONAL.has(category)&&equipped(config,category)&&<button type="button" className="avatar-shop-remove" onClick={()=>remove(category)}>Retirer cet accessoire</button>}
+    <section className="avatar-shop-grid">
+      {filtered.map(item=>{
+        const unlocked=!!item.gratuit||unlocks.includes(item.id);
+        const active=equipped(config,item.categorie)===item.id;
+        const preview=EXTRAS.has(item.categorie)?{...config,accessoires:{...config.accessoires,[item.categorie]:item.id}}:{...config,[item.categorie]:item.id};
+        return <article className={"avatar-shop-item"+(active?" equipped":"")+(unlocked?"":" locked")} key={item.id}>
+          <div className="avatar-shop-item-preview"><AvatarPersonnage config={preview} taille={62}/></div>
+          <strong>{item.nom}</strong><small>{item.description||item.categorie}</small>
+          <div className="avatar-shop-item-meta">{item.nouveau&&<span>Nouveau</span>}{unlocked?<span>Gratuit</span>:<span>{Number(item.prix_g||0).toLocaleString("fr-FR")} G</span>}</div>
+          <button type="button" disabled={!unlocked||active} onClick={()=>choose(item)}>{active?"Équipé":unlocked?"Équiper":"Achat bientôt"}</button>
+        </article>;
+      })}
+      {!filtered.length&&<p className="avatar-shop-empty">Aucun accessoire trouvé.</p>}
+    </section>
+    <footer className="avatar-shop-footer">
+      <button type="button" className="avatar-shop-secondary" disabled={!changed||saving} onClick={()=>{setConfig(clone(initial));setMessage("Aperçu réinitialisé.");setError("");}}>Annuler les changements</button>
+      <button type="button" disabled={!changed||saving} onClick={save}>{saving?"Enregistrement…":"Enregistrer l’avatar"}</button>
+    </footer>
+    {error&&<p className="avatar-shop-error" role="alert">{error}</p>}
+    {message&&<p className="avatar-shop-message" role="status">{message}</p>}
+  </main>;
 }
