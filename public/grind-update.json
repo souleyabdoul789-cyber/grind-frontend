@@ -1,18 +1,20 @@
 {
   "platform": "android",
   "packageName": "com.gsociety.grind",
-  "version": "4.0.0",
-  "versionCode": 40000,
+  "version": "4.0.1",
+  "versionCode": 40001,
   "downloadUrl": "https://github.com/souleyabdoul789-cyber/grind-frontend/releases/latest/download/GRIND.apk",
-  "sha256": "714ff1fd8c3adb3317fcbe0c1c57bffc04089170c7f040f3a5495673cf1fd9b4",
-  "sizeBytes": 30256782,
-  "releaseTag": "grind-4.0.0-1da82dd5c9db",
-  "generatedAt": "2026-12-02T00:29:54.091380+00:00",
+  "sha256": "61f2aaae8425db86d939d218b4599e8ab796d11ea28bbfb51ae6c96ce4999cff",
+  "sizeBytes": 30259226,
+  "releaseTag": "grind-4.0.1-284ce5d0fdc7",
+  "generatedAt": "2026-12-02T01:01:17.399000+00:00",
   "releaseNotes": [
-    "Comptes Professeur et matières enseignées, avec âge privé.",
-    "Invitations de classe acceptées et gestion du professeur affecté.",
-    "Image partagée de classe avec droits de modification contrôlés par le serveur.",
-    "PIN désactivé par défaut ; activation et désactivation dans Réglages.",
-    "Téléchargement et installation de GRIND directement dans l'application, vérifiés par SHA-256."
+    "Comptes Professeur, invitations de classe et image partagée avec droits contrôlés par le serveur.",
+    "Classes et discussions distinctes : 200 membres au maximum chacune ; salle audio limitée à 10 participants simultanés.",
+    "Mentions @ compatibles avec les identifiants historiques et liens # d'invitation conservés.",
+    "PIN facultatif, demandé toutes les 48 heures uniquement lorsqu'il est activé.",
+    "Conditions d'utilisation, politique de confidentialité et Centre d'aide actualisés.",
+    "Corrections de sécurité, d'accessibilité et de compatibilité des profils.",
+    "Installation Android vérifiée par SHA-256."
   ]
 }
