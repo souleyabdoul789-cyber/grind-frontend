@@ -38,6 +38,26 @@ public class GrindUpdaterPlugin extends Plugin {
     private static final String APK_MIME = "application/vnd.android.package-archive";
     private static final long MAX_APK_BYTES = 200L * 1024L * 1024L;
 
+    private static long lireEntierLong(PluginCall call, String nom, long valeurParDefaut) {
+        if (call == null || call.getData() == null) return valeurParDefaut;
+
+        // Capacitor 8.6.0 peut décoder un entier JSON en Integer.
+        // PluginCall.getLong() n'accepte que les objets Long et renvoie alors 0.
+        Object valeur = call.getData().opt(nom);
+        if (!(valeur instanceof Number)) return valeurParDefaut;
+
+        Number nombre = (Number) valeur;
+        double decimal = nombre.doubleValue();
+        if (Double.isNaN(decimal) || Double.isInfinite(decimal)
+            || decimal < 0d || decimal > Long.MAX_VALUE
+            || decimal != Math.rint(decimal)) {
+            return valeurParDefaut;
+        }
+
+        long entier = nombre.longValue();
+        return (double) entier == decimal ? entier : valeurParDefaut;
+    }
+
     private File updateDirectory() throws Exception {
         File directory = new File(getContext().getCacheDir(), "grind-updates");
         if (!directory.isDirectory() && !directory.mkdirs()) {
@@ -141,8 +161,8 @@ public class GrindUpdaterPlugin extends Plugin {
     public void downloadApk(PluginCall call) {
         final String urlText = call.getString("url", "");
         final String expectedSha = call.getString("expectedSha256", "").toLowerCase(Locale.ROOT);
-        final long expectedSize = Math.max(0L, call.getLong("expectedSizeBytes", 0L));
-        final long requestedMax = Math.max(1L, call.getLong("maxBytes", MAX_APK_BYTES));
+        final long expectedSize = Math.max(0L, lireEntierLong(call, "expectedSizeBytes", 0L));
+        final long requestedMax = Math.max(1L, lireEntierLong(call, "maxBytes", MAX_APK_BYTES));
         final long maxBytes = Math.min(requestedMax, MAX_APK_BYTES);
         final String requestId = call.getString("requestId", UUID.randomUUID().toString());
 

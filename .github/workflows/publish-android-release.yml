@@ -97,7 +97,8 @@ jobs:
                   "PIN facultatif, demandé toutes les 48 heures uniquement lorsqu'il est activé.",
                   "Conditions d'utilisation, politique de confidentialité et Centre d'aide actualisés.",
                   "Corrections de sécurité, d'accessibilité et de compatibilité des profils.",
-                  "Installation Android vérifiée par SHA-256.",
+                  "Correctif du lecteur numérique natif : tailles de manifeste correctement transmises à Android.",
+              "Installation Android vérifiée par SHA-256.",
               ],
           }
           Path("public/grind-update.json").write_text(
