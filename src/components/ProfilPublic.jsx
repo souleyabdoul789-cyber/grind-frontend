@@ -19,7 +19,7 @@ export default function ProfilPublic({ username, onRetour, sessionToken, monUser
       setErreur("");
       try {
         const [resProfil, resAvatar] = await Promise.all([
-          obtenirProfilDe(username),
+          obtenirProfilDe(username, sessionToken),
           obtenirAvatarDe(username),
         ]);
         if (!actif) return;
@@ -33,7 +33,7 @@ export default function ProfilPublic({ username, onRetour, sessionToken, monUser
     }
     void charger();
     return () => { actif = false; };
-  }, [username]);
+  }, [username, sessionToken]);
 
   if (chargement) {
     return (

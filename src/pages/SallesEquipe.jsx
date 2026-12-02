@@ -279,8 +279,12 @@ export function SalleAnnonces({ sessionToken, role = "admin", username = "" }) {
     setEditionPhoto(null);
     setDecoupeVideo(null);
     if (!f) { setApercu(null); return; }
-    const type = f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : "document";
     const extension = String(f.name || "").split(".").pop().toLowerCase();
+    const type = f.type.startsWith("image/") || ["jpg", "jpeg", "png", "webp"].includes(extension)
+      ? "image"
+      : f.type.startsWith("video/") || ["mp4", "mov", "webm"].includes(extension)
+        ? "video"
+        : "document";
     const documentOk = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(f.type) ||
       ((f.type === "" || f.type === "application/octet-stream") && ["pdf", "docx"].includes(extension));
     if (type === "document" && !documentOk) {
