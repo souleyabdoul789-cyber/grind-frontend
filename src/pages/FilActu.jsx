@@ -38,7 +38,7 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   const notifierVisibiliteAnnonces = useCallback((visible) => setAnnoncesVisibles(Boolean(visible)), []);
   useEffect(() => {
     postsActuels.current = posts;
-    try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(-250))); } catch {}
+    try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(0, 250))); } catch {}
   }, [posts, cleCachePosts]);
   const [formulaireOuvert, setFormulaireOuvert] = useState(false);
   const [menuPiecesOuvert, setMenuPiecesOuvert] = useState(false);
@@ -113,7 +113,7 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
       // serveur serait sinon ressuscité à chaque actualisation du fil.
       postsActuels.current = entrants;
       setPosts(entrants);
-      try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(-250))); } catch {}
+      try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 250))); } catch {}
       setErreur(null);
     } catch (error) {
       if (!postsActuels.current.length) setErreur(error.message || "Impossible de charger les actualités.");
@@ -314,7 +314,7 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   return (
     <div className="fil-actu">
       {/* Les communications GRIND sont prioritaires sur le fil ordinaire. */}
-      <BandeauAnnonces sessionToken={sessionToken} onVisibiliteChange={notifierVisibiliteAnnonces} />
+      <BandeauAnnonces sessionToken={sessionToken} monUsername={monUsername} onVisibiliteChange={notifierVisibiliteAnnonces} />
       <div className="filtres-fil">
         <button className={filtre === null ? "filtre-actif" : "filtre"} onClick={() => changerFiltre(null)}>
           Tout

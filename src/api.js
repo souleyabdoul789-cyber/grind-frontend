@@ -99,11 +99,82 @@ export function finaliserNomProfilInscription(jetonInscription, username) {
   });
 }
 
-export function connecterGrind(username, password) {
+async function verifierDisponibiliteServeurGrind() {
+  if (navigator.onLine === false) {
+    throw new Error("Aucune connexion à Internet. Vérifie ton réseau puis réessaie.");
+  }
+
+  let derniereErreur = null;
+  // Render peut mettre plusieurs dizaines de secondes à réveiller une instance inactive.
+  // GET /api/health est sans effet de bord : on peut le retenter sans risque de doublon.
+  for (let tentative = 0; tentative < 2; tentative += 1) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), tentative === 0 ? 70000 : 22000);
+    try {
+      const res = await fetchApi(`${GRIND_URL}/api/health`, {
+        method: "GET",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+        signal: controller.signal,
+      });
+      if (res.ok) {
+        const donnees = await res.json().catch(() => ({}));
+        if (donnees?.status === "ok") return;
+        throw new Error("Le serveur GRIND a renvoyé une réponse de disponibilité invalide.");
+      }
+      const erreur = new Error(`Le serveur GRIND démarre encore (HTTP ${res.status}).`);
+      erreur.status = res.status;
+      derniereErreur = erreur;
+      if (![408, 425, 429, 500, 502, 503, 504].includes(res.status)) {
+        throw Object.assign(erreur, { permanent: true });
+      }
+    } catch (erreur) {
+      if (erreur?.permanent) throw erreur;
+      derniereErreur = controller.signal.aborted
+        ? new Error("Le démarrage du serveur GRIND prend plus de temps que prévu.")
+        : erreur;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+    if (tentative === 0) await pauseReessaiMedia(1400);
+  }
+
+  throw new Error(derniereErreur?.message || "Le serveur GRIND ne répond pas encore. Réessaie dans quelques instants.");
+}
+
+// Le préchauffage de l'écran de connexion et l'authentification partagent
+// la même vérification. Cela évite deux réveils Render concurrents.
+let promesseReveilGrind = null;
+let serveurPretJusqua = 0;
+
+function reveillerServeurGrind() {
+  if (Date.now() < serveurPretJusqua) return Promise.resolve();
+  if (!promesseReveilGrind) {
+    promesseReveilGrind = verifierDisponibiliteServeurGrind()
+      .then(() => { serveurPretJusqua = Date.now() + 30_000; })
+      .finally(() => { promesseReveilGrind = null; });
+  }
+  return promesseReveilGrind;
+}
+
+// À appeler dès que l'écran de connexion est affiché. L'erreur est volontairement
+// silencieuse ici : le formulaire donnera le message utile si l'utilisateur se connecte.
+export function prechaufferServeurGrind() {
+  if (navigator.onLine === false) return;
+  reveillerServeurGrind().catch(() => {});
+}
+
+export function attendreServeurGrind() {
+  return reveillerServeurGrind();
+}
+
+export async function connecterGrind(username, password) {
+  await reveillerServeurGrind();
   return poster(`${GRIND_URL}/api/compte/login`, { username, password });
 }
 
 export async function connecterGoogle(credential, username = null, cguAcceptees = false, password = null, typeCompte = "eleve", age = null, matieresEnseignees = []) {
+  await reveillerServeurGrind();
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 25000);
   try {
@@ -629,6 +700,12 @@ export async function modererMicroClasse(sessionToken, classeId, username, mute)
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "La modération du micro a échoué.");
   return data;
+}
+
+export async function obtenirCapaciteVocale(sessionToken, classeId) {
+  return poster(`${GRIND_URL}/api/livekit/classes/${classeId}/capacite`, {
+    session_token: sessionToken,
+  });
 }
 
 export async function obtenirJetonLiveKit(sessionToken, classeId) {

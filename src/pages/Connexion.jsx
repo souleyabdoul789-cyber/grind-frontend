@@ -17,6 +17,7 @@ import AideGrind from "../components/AideGrind.jsx";
 // GIS s'initialise une seule fois par page. Le gestionnaire actif est remplacé
 // quand l'écran Connexion est monté/démonté (déconnexion puis reconnexion).
 let googleIdentityInitialisee = false;
+let googleSignInInitialisation = null;
 let traiterCredentialGoogle = null;
 
 
@@ -113,7 +114,15 @@ export default function Connexion({ onConnecte }) {
     if (estAppNative) {
       // Sur Android, Google interdit le flux OAuth intégré dans une WebView.
       // Le plugin ouvre le sélecteur natif et renvoie un ID token vérifié côté API.
-      GoogleSignIn.initialize({ clientId: GOOGLE_CLIENT_ID })
+      // Le SDK natif doit être initialisé une seule fois, même si l'écran
+      // Connexion est remonté après une déconnexion.
+      if (!googleSignInInitialisation) {
+        googleSignInInitialisation = GoogleSignIn.initialize({ clientId: GOOGLE_CLIENT_ID }).catch((erreurGoogle) => {
+          googleSignInInitialisation = null;
+          throw erreurGoogle;
+        });
+      }
+      googleSignInInitialisation
         .then(() => { if (actif) setGooglePret(true); })
         .catch((erreurGoogle) => {
           console.warn("Initialisation Google Android GRIND impossible", erreurGoogle?.code || erreurGoogle?.message || "erreur inconnue");
@@ -174,17 +183,22 @@ export default function Connexion({ onConnecte }) {
   // le bouton officiel dans son conteneur après initialisation, à chaque retour.
   useEffect(() => {
     if (!googlePret || !googleButtonRef.current || !window.google?.accounts?.id) return;
-    googleButtonRef.current.replaceChildren();
-    window.google.accounts.id.renderButton(googleButtonRef.current, {
-      type: "standard",
-      text: "continue_with",
-      theme: "outline",
-      size: "large",
-      shape: "rectangular",
-      logo_alignment: "left",
-      locale: "fr",
-      width: Math.min(320, Math.max(220, Math.floor(googleButtonRef.current.clientWidth || 280))),
-    });
+    try {
+      googleButtonRef.current.replaceChildren();
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        type: "standard",
+        text: "continue_with",
+        theme: "outline",
+        size: "large",
+        shape: "rectangular",
+        logo_alignment: "left",
+        locale: "fr",
+        width: Math.min(320, Math.max(220, Math.floor(googleButtonRef.current.clientWidth || 280))),
+      });
+    } catch (erreurGoogle) {
+      console.warn("Rendu du bouton Google GRIND impossible", erreurGoogle?.message || erreurGoogle);
+      setErreur("Le bouton Google n'a pas pu être initialisé. Vérifie que l'origine Web de GRIND est autorisée dans le client OAuth Google.");
+    }
   }, [googlePret, mode, ecran, credentialGoogle]);
 
   function terminer(res) {
