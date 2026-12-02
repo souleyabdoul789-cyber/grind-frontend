@@ -17,6 +17,7 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
   const [classes, setClasses] = useState(classesDepuisCache);
   const [chargement, setChargement] = useState(classesDepuisCache.length === 0);
   const [salleActive, setSalleActive] = useState(null); // salle LiveKit de la classe réelle
+  const [permissionMicroInitiale, setPermissionMicroInitiale] = useState("attente");
   const [discussionActive, setDiscussionActive] = useState(null);
   const [messageInitialDiscussion, setMessageInitialDiscussion] = useState(null);
   const [profilConsulte, setProfilConsulte] = useState(null);
@@ -302,6 +303,18 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
     setDiscussionActive(c);
   }
 
+  async function preparerAutorisationMicro() {
+    if (!navigator.mediaDevices?.getUserMedia) return "refusee";
+    try {
+      const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+      flux.getTracks().forEach((piste) => piste.stop());
+      return "accordee";
+    } catch {
+      // Le refus du micro ne doit jamais empêcher l'écoute de la salle.
+      return "refusee";
+    }
+  }
+
   async function ouvrirSalle(classeId) {
     if (!estGrindEnLigne()) {
       window.dispatchEvent(new CustomEvent("grind-toast", { detail: "La salle de classe nécessite une connexion Internet." }));
@@ -319,11 +332,13 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
       if (restantes <= 2) {
         window.dispatchEvent(new CustomEvent("grind-toast", { detail: `Il reste ${restantes} place${restantes > 1 ? "s" : ""} dans la salle audio.` }));
       }
+      setPermissionMicroInitiale(await preparerAutorisationMicro());
       setSalleActive(classeId);
     } catch (error) {
       // Le contrôle préalable améliore l'information, mais ne doit pas empêcher
       // l'entrée si l'API de comptage est temporairement indisponible.
       window.dispatchEvent(new CustomEvent("grind-toast", { detail: error.message || "Vérification des places audio indisponible. GRIND va tenter la connexion." }));
+      setPermissionMicroInitiale(await preparerAutorisationMicro());
       setSalleActive(classeId);
     } finally {
       setOuvertureSalleId(null);
@@ -416,6 +431,7 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
           monUsername={monUsername}
           profInitial={classeOuverte?.prof_actuel}
           nomClasse={classeOuverte?.nom}
+          permissionMicroInitiale={permissionMicroInitiale}
           onQuitter={() => setSalleActive(null)}
         />
       </div>

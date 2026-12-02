@@ -26,7 +26,7 @@ const GrindMedia = registerPlugin("GrindMedia");
  * La délégation temporaire du tableau est distincte du transfert permanent
  * du rôle professeur et reste contrôlée côté serveur.
  */
-export default function SalleClasse({ sessionToken, demandeId, monUsername, profInitial, nomClasse, onQuitter }) {
+export default function SalleClasse({ sessionToken, demandeId, monUsername, profInitial, nomClasse, permissionMicroInitiale = "attente", onQuitter }) {
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return undefined;
 
@@ -47,8 +47,9 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
     };
   }, []);
 
-  const [permission, setPermission] = useState("attente");
-  const [microActif, setMicroActif] = useState(true);
+  const [permission, setPermission] = useState(permissionMicroInitiale);
+  const [microActif, setMicroActif] = useState(false);
+  const [tentativeConnexion, setTentativeConnexion] = useState(0);
   const [connexion, setConnexion] = useState("connexion");
   const [erreur, setErreur] = useState(null);
   const [microAutoriseParProf, setMicroAutoriseParProf] = useState(true);
@@ -216,6 +217,10 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
     let arrete = false;
 
     async function demarrer() {
+      setConnexion("connexion");
+      setErreur(null);
+      setParticipants([]);
+      setParlants(new Set());
       let etatInitial;
       try {
         etatInitial = await obtenirEtatSalle(sessionToken, demandeId);
@@ -400,10 +405,11 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       try {
         await room.connect(jetonData.url, jetonData.token);
       } catch (error) {
-        const detail = String(error?.message || "").toLowerCase();
+        const message = String(error?.message || error?.name || "").trim();
+        const detail = message.toLowerCase();
         setErreur(detail.includes("room has exceeded its max participants")
           ? "La salle vocale est complète (10 participants maximum). Réessaie lorsqu’une place se libère."
-          : "Connexion à la salle impossible");
+          : "Connexion à la salle impossible" + (message ? " : " + message.slice(0, 180) : "."));
         setConnexion("echec");
         return;
       }
@@ -412,7 +418,9 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       for (const p of room.remoteParticipants.values()) ajouterParticipant(p.identity);
 
       if (etatInitial.membres?.find((m) => m.username === monUsername)?.micro_autorise === false) {
-        setPermission("accordee");
+        setMicroActif(false);
+      } else if (permission === "refusee") {
+        // La demande a déjà échoué avant la connexion : l'utilisateur peut la relancer.
         setMicroActif(false);
       } else {
         try {
@@ -420,8 +428,10 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
           setPermission("accordee");
           setMicroActif(true);
           setMicroAutoriseParProf(true);
-        } catch {
+        } catch (microErreur) {
           setPermission("refusee");
+          setMicroActif(false);
+          setMicroMessage(microErreur?.message || "Autorisation du micro refusée. Tu peux écouter la classe.");
         }
       }
     }
@@ -438,7 +448,7 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       clearTimeout(delaiHistoriqueFeuilleRef.current);
       clearTimeout(delaiHistoriqueTableauRef.current);
     };
-  }, []);
+  }, [tentativeConnexion]);
 
   useEffect(() => {
     if (!tableauDelegation?.expire_at) return undefined;
@@ -467,18 +477,41 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
     return () => window.clearTimeout(timer);
   }, [tableauInvitation?.expire_at]);
 
+  function reessayerConnexionSalle() {
+    setErreur(null);
+    setConnexion("connexion");
+    setParticipants([]);
+    setParlants(new Set());
+    setTentativeConnexion((precedent) => precedent + 1);
+  }
+
   async function demanderMicro() {
     if (!microAutoriseParProf) {
       setMicroMessage("Le professeur doit d'abord rétablir ton droit de parole.");
       return;
     }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setPermission("refusee");
+      setMicroMessage("Ce navigateur ne donne pas accès au micro depuis cette page.");
+      return;
+    }
     try {
-      await roomRef.current?.localParticipant.setMicrophoneEnabled(true);
+      const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
+      flux.getTracks().forEach((piste) => piste.stop());
       setPermission("accordee");
+      const room = roomRef.current;
+      if (!room || room.state !== "connected") {
+        setMicroActif(false);
+        setMicroMessage("Autorisation du micro accordée. La salle vocale n'est pas connectée : appuie sur Réessayer.");
+        return;
+      }
+      await room.localParticipant.setMicrophoneEnabled(true);
       setMicroActif(true);
       setMicroMessage("");
-    } catch {
+    } catch (microErreur) {
       setPermission("refusee");
+      setMicroActif(false);
+      setMicroMessage(microErreur?.message || "Impossible d'activer le micro. Vérifie l'autorisation du navigateur.");
     }
   }
 
@@ -487,9 +520,15 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       if (!microAutoriseParProf) setMicroMessage("Le professeur a suspendu ton droit de parole.");
       return;
     }
+    const room = roomRef.current;
+    if (!room || room.state !== "connected") {
+      setMicroActif(false);
+      setMicroMessage("La salle vocale n'est pas connectée. Appuie sur Réessayer.");
+      return;
+    }
     const nouvelEtat = !microActif;
     try {
-      await roomRef.current?.localParticipant.setMicrophoneEnabled(nouvelEtat);
+      await room.localParticipant.setMicrophoneEnabled(nouvelEtat);
       setMicroActif(nouvelEtat);
       setMicroMessage("");
     } catch (err) {
@@ -787,6 +826,13 @@ export default function SalleClasse({ sessionToken, demandeId, monUsername, prof
       </div>
 
       <div className="hud-notifs">
+        {connexion === "echec" && (
+          <div className="banniere-demande banniere-micro-info" role="status">
+            <i className="fa-solid fa-triangle-exclamation" />
+            <span>La connexion audio a échoué. Tu peux relancer la tentative.</span>
+            <button type="button" className="hud-bouton" onClick={reessayerConnexionSalle}>Réessayer</button>
+          </div>
+        )}
         {microMessage && (
           <div className="banniere-demande banniere-micro-info" role="status">
             <i className="fa-solid fa-microphone-slash"></i> {microMessage}

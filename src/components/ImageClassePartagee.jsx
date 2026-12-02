@@ -9,6 +9,15 @@ export default function ImageClassePartagee({ sessionToken, classeId, imageUrl, 
 
   useEffect(() => setImage(imageUrl || ""), [imageUrl]);
 
+  useEffect(() => {
+    if (!pleinEcran) return undefined;
+    const fermerAvecEchap = (event) => {
+      if (event.key === "Escape") setPleinEcran(false);
+    };
+    window.addEventListener("keydown", fermerAvecEchap);
+    return () => window.removeEventListener("keydown", fermerAvecEchap);
+  }, [pleinEcran]);
+
   async function choisirImage(event) {
     const fichier = event.target.files?.[0];
     event.target.value = "";
