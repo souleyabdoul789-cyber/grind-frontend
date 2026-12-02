@@ -2,7 +2,7 @@ import FormulaireClasse from "../components/FormulaireClasse.jsx";
 import GrindScannerQR from "../components/GrindScannerQR.jsx";
 import { useState, useEffect, useRef } from "react";
 import QRCode from "qrcode";
-import { apercuClasseInvitation, obtenirCapaciteVocale, rejoindreClasse, rejoindreDiscussion, listerMesClasses, renommerClasse, supprimerClasse, extraireCode, estGrindEnLigne } from "../api.js";
+import { apercuClasseInvitation, rejoindreClasse, rejoindreDiscussion, listerMesClasses, renommerClasse, supprimerClasse, extraireCode, estGrindEnLigne } from "../api.js";
 import SalleClasse from "../components/SalleClasse.jsx";
 import ConfirmModal from "../components/ConfirmModal.jsx";
 import EtatVide from "../components/EtatVide.jsx";
@@ -303,46 +303,18 @@ export default function Classes({ sessionToken, monUsername, codeAttente, codeAt
     setDiscussionActive(c);
   }
 
-  async function preparerAutorisationMicro() {
-    if (!navigator.mediaDevices?.getUserMedia) return "refusee";
-    try {
-      const flux = await navigator.mediaDevices.getUserMedia({ audio: true });
-      flux.getTracks().forEach((piste) => piste.stop());
-      return "accordee";
-    } catch {
-      // Le refus du micro ne doit jamais empêcher l'écoute de la salle.
-      return "refusee";
-    }
-  }
-
-  async function ouvrirSalle(classeId) {
+  function ouvrirSalle(classeId) {
+    if (ouvertureSalleId !== null) return;
     if (!estGrindEnLigne()) {
       window.dispatchEvent(new CustomEvent("grind-toast", { detail: "La salle de classe nécessite une connexion Internet." }));
       return;
     }
-    if (ouvertureSalleId !== null) return;
     setOuvertureSalleId(classeId);
-    try {
-      const capacite = await obtenirCapaciteVocale(sessionToken, classeId);
-      const restantes = Math.max(0, Number(capacite.places_restantes) || 0);
-      if (restantes === 0) {
-        window.dispatchEvent(new CustomEvent("grind-toast", { detail: "La salle audio est complète (10 participants). Réessaie lorsqu'une place se libère." }));
-        return;
-      }
-      if (restantes <= 2) {
-        window.dispatchEvent(new CustomEvent("grind-toast", { detail: `Il reste ${restantes} place${restantes > 1 ? "s" : ""} dans la salle audio.` }));
-      }
-      setPermissionMicroInitiale(await preparerAutorisationMicro());
+    window.setTimeout(() => {
+      setPermissionMicroInitiale("attente");
       setSalleActive(classeId);
-    } catch (error) {
-      // Le contrôle préalable améliore l'information, mais ne doit pas empêcher
-      // l'entrée si l'API de comptage est temporairement indisponible.
-      window.dispatchEvent(new CustomEvent("grind-toast", { detail: error.message || "Vérification des places audio indisponible. GRIND va tenter la connexion." }));
-      setPermissionMicroInitiale(await preparerAutorisationMicro());
-      setSalleActive(classeId);
-    } finally {
       setOuvertureSalleId(null);
-    }
+    }, 250);
   }
 
   function copierLien(code) {
