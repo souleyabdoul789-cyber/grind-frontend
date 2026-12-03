@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   togglerLike, listerCommentaires, ajouterCommentaire, resoudrePost, supprimerPost,
-  obtenirAvatarDe, modererPostInstitution, uploaderMedia, uploaderDocument,
+  modererPostInstitution, uploaderMedia, uploaderDocument,
   likerCommentaire, modifierPost,
 } from "../api.js";
 import LecteurMedia from "./LecteurMedia.jsx";
@@ -42,9 +42,9 @@ const STATUT_STYLE = {
 };
 
 export default function CartePost({ post, sessionToken, monUsername, onSupprime, onClicAuteur, onChange, modeInstitutionnel = false, etablissements = [] }) {
-  const [avatarAuteur, setAvatarAuteur] = useState(null);
-  const [aime, setAime] = useState(false);
+  const [aime, setAime] = useState(!!post.aime);
   const [nbLikes, setNbLikes] = useState(post.likes || 0);
+  const likeEnCoursRef = useRef(false);
   const [commentairesOuverts, setCommentairesOuverts] = useState(false);
   const [commentaires, setCommentaires] = useState([]);
   const [nouveauCommentaire, setNouveauCommentaire] = useState("");
@@ -64,7 +64,10 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
   const galerieImages = medias.length > 1 && medias.every(m => m.type === "image");
   const telechargementMediaAutorise = !post.document_url;
 
-  useEffect(() => { obtenirAvatarDe(post.auteur).then(res => setAvatarAuteur(res.config)).catch(() => {}); }, [post.auteur]);
+  useEffect(() => {
+    setAime(!!post.aime);
+    setNbLikes(Number(post.likes || 0));
+  }, [post.id, post.aime, post.likes]);
   useEffect(() => {
     const ouvrirCommentaire = (event) => {
       if (!commentairesOuverts) {
@@ -78,8 +81,23 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
   }, [post.id, sessionToken, commentairesOuverts]);
 
   async function gererLike() {
-    const avant = aime; setAime(!avant); setNbLikes(n => n + (avant ? -1 : 1));
-    try { await togglerLike(sessionToken, post.id); } catch { setAime(avant); setNbLikes(n => n + (avant ? 1 : -1)); }
+    if (likeEnCoursRef.current) return;
+    likeEnCoursRef.current = true;
+    const avant = aime;
+    const nombreAvant = nbLikes;
+    const cible = !avant;
+    setAime(cible);
+    setNbLikes(Math.max(0, nombreAvant + (cible ? 1 : -1)));
+    try {
+      const resultat = await togglerLike(sessionToken, post.id, cible);
+      setAime(!!resultat.like);
+      setNbLikes(Number.isFinite(Number(resultat.likes)) ? Number(resultat.likes) : nombreAvant + (cible ? 1 : -1));
+    } catch {
+      setAime(avant);
+      setNbLikes(nombreAvant);
+    } finally {
+      likeEnCoursRef.current = false;
+    }
   }
   async function chargerCommentaires() {
     const res = await listerCommentaires(post.id, sessionToken); setCommentaires(res.commentaires || []);
@@ -149,7 +167,7 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
 
   return <div className="carte-post" id={`grind-post-${post.id}`} data-post-id={post.id}>
     <div className="entete-post">
-      {post.auteur_type === "proviseur" && post.logo_etablissement ? <img className="avatar-institution-post" src={post.logo_etablissement} alt="Logo de l'établissement" /> : <AvatarIcone username={post.auteur} config={avatarAuteur} taille={40} onClic={onClicAuteur} />}
+      {post.auteur_type === "proviseur" && post.logo_etablissement ? <img className="avatar-institution-post" src={post.logo_etablissement} alt="Logo de l'établissement" /> : <AvatarIcone username={post.auteur} taille={40} onClic={onClicAuteur} />}
       <div><button type="button" className="auteur-post auteur-post-bouton" onClick={() => onClicAuteur?.(post.auteur)}>{post.auteur}<BadgeCompte badge={post.auteur_badge} /></button>{post.auteur_type === "professeur" && <span className="badge-professeur-post">Professeur</span>}
         {post.auteur_type === "proviseur" && <div className="meta-etablissement-post"><i className="fa-solid fa-school" /> {post.etablissement_nom || "Établissement"}</div>}
         <div className={`badge-categorie ${post.categorie}`}><i className={post.categorie === "probleme" ? "fa-solid fa-circle-question" : "fa-solid fa-star"} />{post.categorie === "probleme" ? "Problème" : "Démonstration"}</div>
