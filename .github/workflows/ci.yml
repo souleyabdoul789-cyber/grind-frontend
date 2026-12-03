@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install locked dependencies
+      - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
       - name: Build production web bundle
         run: npm run build
