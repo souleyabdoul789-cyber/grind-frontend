@@ -1047,7 +1047,11 @@ export async function obtenirAvatarsDe(usernames) {
   uniques.forEach((username) => url.searchParams.append("usernames", username));
   const res = await fetchApi(url, { cache: "no-store", headers: { Accept: "application/json" } });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "Impossible de charger ces avatars.");
+  if (!res.ok) {
+    const erreur = new Error(data.detail || "Impossible de charger ces avatars.");
+    erreur.status = res.status;
+    throw erreur;
+  }
   return data;
 }
 
