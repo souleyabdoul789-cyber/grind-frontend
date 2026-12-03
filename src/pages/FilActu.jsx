@@ -37,7 +37,8 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   const [aDesPostsPlusAnciens, setADesPostsPlusAnciens] = useState(false);
   const [chargementAnciens, setChargementAnciens] = useState(false);
   const [curseurPosts, setCurseurPosts] = useState(null);
-  const requeteFilRef = useRef(false);
+  const requeteFilRef = useRef(new Map());
+  const versionRequeteFilRef = useRef(0);
   const chargementAnciensRef = useRef(false);
   const [annoncesVisibles, setAnnoncesVisibles] = useState(false);
   const notifierVisibiliteAnnonces = useCallback((visible) => setAnnoncesVisibles(Boolean(visible)), []);
@@ -112,8 +113,10 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
 
   async function charger({ silencieux = false } = {}) {
     if (!estGrindEnLigne()) { setChargement(false); return; }
-    if (requeteFilRef.current) return;
-    requeteFilRef.current = true;
+    const cleRequete = `${filtre || "tout"}|${sessionToken || ""}`;
+    if (requeteFilRef.current.has(cleRequete)) return;
+    const versionRequete = ++versionRequeteFilRef.current;
+    requeteFilRef.current.set(cleRequete, versionRequete);
     if (!silencieux && postsActuels.current.length === 0) setChargement(true);
     try {
       // Revalider tous les segments déjà consultés, sans demander tout l'historique
@@ -136,6 +139,7 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
         hasMore = !!page.has_more;
         curseur = page.next_before_id ?? null;
       }
+      if (versionRequete !== versionRequeteFilRef.current) return;
       postsActuels.current = entrants;
       setPosts(entrants);
       setADesPostsPlusAnciens(hasMore);
@@ -143,24 +147,30 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
       try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 200))); } catch {}
       setErreur(null);
     } catch (error) {
-      if (!postsActuels.current.length) setErreur(error.message || "Impossible de charger les actualités.");
+      if (versionRequete === versionRequeteFilRef.current && !postsActuels.current.length) {
+        setErreur(error.message || "Impossible de charger les actualités.");
+      }
     } finally {
-      requeteFilRef.current = false;
-      setChargement(false);
+      if (requeteFilRef.current.get(cleRequete) === versionRequete) {
+        requeteFilRef.current.delete(cleRequete);
+      }
+      if (versionRequete === versionRequeteFilRef.current) setChargement(false);
     }
   }
 
   async function chargerPlusAnciens() {
-    if (!aDesPostsPlusAnciens || chargementAnciensRef.current || requeteFilRef.current) return;
+    if (!aDesPostsPlusAnciens || chargementAnciensRef.current || requeteFilRef.current.size > 0) return;
     const curseur = curseurPosts ?? postsActuels.current.at(-1)?.id;
     if (!curseur) {
       setADesPostsPlusAnciens(false);
       return;
     }
+    const versionRequete = versionRequeteFilRef.current;
     chargementAnciensRef.current = true;
     setChargementAnciens(true);
     try {
       const res = await listerPosts(filtre, sessionToken, { limit: 50, beforeId: curseur });
+      if (versionRequete !== versionRequeteFilRef.current) return;
       const page = Array.isArray(res.posts) ? res.posts : [];
       const existants = new Set(postsActuels.current.map((post) => post.id));
       const fusionnes = [...postsActuels.current, ...page.filter((post) => !existants.has(post.id))];
@@ -170,7 +180,9 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
       setCurseurPosts(res.next_before_id ?? (page.length ? page[page.length - 1].id : null));
       try { localStorage.setItem(cleCachePosts, JSON.stringify(fusionnes.slice(0, 200))); } catch {}
     } catch (error) {
-      window.dispatchEvent(new CustomEvent("grind-toast", { detail: error.message || "Impossible de charger les anciennes publications." }));
+      if (versionRequete === versionRequeteFilRef.current) {
+        window.dispatchEvent(new CustomEvent("grind-toast", { detail: error.message || "Impossible de charger les anciennes publications." }));
+      }
     } finally {
       chargementAnciensRef.current = false;
       setChargementAnciens(false);
