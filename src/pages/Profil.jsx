@@ -2,11 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { GRIND_URL, obtenirMonAvatar, modifierNomProfil } from "../api.js";
 import { nomPays } from "../paysListe.js";
 import AvatarPersonnage from "../components/AvatarPersonnage.jsx";
+import useAvatarConfig from "../components/useAvatarConfig.js";
 import Personnalisation from "./Personnalisation.jsx";
 
 export default function Profil({ sessionToken, monUsername }) {
   const [profil, setProfil] = useState(null);
   const [avatarConfig, setAvatarConfig] = useState(null);
+  const avatarVisible = useAvatarConfig(monUsername, avatarConfig);
   const [chargement, setChargement] = useState(true);
   const [personnalisationOuverte, setPersonnalisationOuverte] = useState(false);
   const [nomEdite, setNomEdite] = useState(monUsername || "");
@@ -81,7 +83,7 @@ export default function Profil({ sessionToken, monUsername }) {
     <div className="fil-actu">
       <div className="carte-post entete-profil">
         <div className="apercu-avatar" style={{ padding: 0, background: "none", marginBottom: 8 }}>
-          <AvatarPersonnage config={avatarConfig} taille={120} />
+          <AvatarPersonnage config={avatarVisible} taille={120} />
         </div>
         <div className="auteur-post" style={{ fontSize: 20 }}>@{monUsername}</div>
         {editionNom ? (

@@ -117,7 +117,7 @@ function Bureau({ occupant, selection, onSelection, monUsername }) {
       )}
 
       {/* L'élève */}
-      {occupant && <AvatarDessus config={occupant.config} parle={occupant.parle} />}
+      {occupant && <AvatarDessus username={occupant.identity} config={occupant.config} parle={occupant.parle} />}
 
       {/* Plaque de nom */}
       {occupant && (
@@ -192,7 +192,7 @@ function ZoneProf({ prof, nomClasse, texteTableau = "" }) {
       {/* Le prof : face à la classe → l'avatar est retourné */}
       {prof ? (
         <g transform="translate(400 84) rotate(180)">
-          <AvatarDessus config={prof.config} parle={prof.parle} />
+          <AvatarDessus username={prof.identity} config={prof.config} parle={prof.parle} />
         </g>
       ) : (
         <text x="400" y="92" textAnchor="middle" fontFamily={POLICE} fontSize="12" fill="#ffffff" opacity="0.5">

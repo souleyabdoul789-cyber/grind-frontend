@@ -29,8 +29,9 @@ export default function AvatarPersonnage({ config, parle = false, taille = 140, 
   const estFille = genre === "fille";
   const estGarcon = genre === "garcon";
 
-  const couleurCheveux = estFille ? "#4a2a35" : estGarcon ? "#1f1f28" : "#2a2a35";
-  const couleurPeau = "#e8c4a0";
+  const couleurCheveuxEnregistree = config?.couleur_cheveux;
+  const couleurCheveux = couleurCheveuxEnregistree && couleurCheveuxEnregistree.toLowerCase() !== "#2a2a35" ? couleurCheveuxEnregistree : (estFille ? "#4a2a35" : estGarcon ? "#1f1f28" : "#2a2a35");
+  const couleurPeau = config?.peau || "#e8c4a0";
   const couleurGants = ({gants_sport:"#c9b6e4",gants_blancs:"#f4eee2",gants_brun:"#79543b",gants_violet:"#b9a2d5",gants_mitaines:"#9c765b"})[config?.gants] || "#5a4a3a";
   const couleurChaussures = ({chaussures_montantes:"#3a2a2f",chaussures_baskets_blanches:"#f4eee2",chaussures_baskets_violettes:"#aa91c9",chaussures_bottes:"#79543b",chaussures_classiques:"#4a3b36",chaussures_running:"#718eaa"})[config?.chaussures] || "#d8bfa6";
   const couleurTenue = ({vetement_hoodie_brun:"#8a654c",vetement_hoodie_violet:"#a994c5",vetement_cardigan:"#e9dfc9",vetement_veste_jean:"#547a9b",vetement_manteau:"#6d5b52",vetement_polo:"#eee7d7",vetement_sweat_grind:"#c9b6e4",vetement_chemise:"#dce5e8"})[config?.vetement] || null;

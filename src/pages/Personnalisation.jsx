@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { obtenirCatalogueAvatar, obtenirMonAvatar, enregistrerAvatar } from "../api.js";
 import AvatarPersonnage from "../components/AvatarPersonnage.jsx";
+import { publierNouvelAvatar } from "../avatarState.js";
 import "./avatar-shop.css";
 
 const CATEGORIES = [
@@ -90,6 +91,7 @@ export default function Personnalisation({sessionToken, username="", onRetour=()
       const result=await enregistrerAvatar(sessionToken,clone(config));
       const next=clone(result.config||config);
       setConfig(next);setInitial(clone(next));
+      publierNouvelAvatar(username, next);
       window.dispatchEvent(new CustomEvent("grind-avatar-updated",{detail:{username,config:next}}));
       setMessage("Avatar enregistré. Les accessoires sont équipés.");
     }catch(e){setError(e.message||"Enregistrement impossible.");}

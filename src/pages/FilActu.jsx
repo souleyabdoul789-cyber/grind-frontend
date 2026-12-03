@@ -30,15 +30,21 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   const [profilConsulte, setProfilConsulte] = useState(null);
   const [filtre, setFiltre] = useState(null);
   const cleCachePosts = `grind_posts_${monUsername || "compte"}_${filtre || "tout"}`;
-  const cachePostsInitial = (() => { try { const value = JSON.parse(localStorage.getItem(cleCachePosts) || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
+  const cachePostsInitial = (() => { try { const value = JSON.parse(localStorage.getItem(cleCachePosts) || "[]"); return Array.isArray(value) ? value.slice(0, 200) : []; } catch { return []; } })();
   const [posts, setPosts] = useState(cachePostsInitial);
   const postsActuels = useRef(cachePostsInitial);
   const [chargement, setChargement] = useState(cachePostsInitial.length === 0);
+  const [aDesPostsPlusAnciens, setADesPostsPlusAnciens] = useState(false);
+  const [chargementAnciens, setChargementAnciens] = useState(false);
+  const [curseurPosts, setCurseurPosts] = useState(null);
+  const requeteFilRef = useRef(new Map());
+  const versionRequeteFilRef = useRef(0);
+  const chargementAnciensRef = useRef(false);
   const [annoncesVisibles, setAnnoncesVisibles] = useState(false);
   const notifierVisibiliteAnnonces = useCallback((visible) => setAnnoncesVisibles(Boolean(visible)), []);
   useEffect(() => {
     postsActuels.current = posts;
-    try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(0, 250))); } catch {}
+    try { localStorage.setItem(cleCachePosts, JSON.stringify(posts.slice(0, 200))); } catch {}
   }, [posts, cleCachePosts]);
   const [formulaireOuvert, setFormulaireOuvert] = useState(false);
   const [menuPiecesOuvert, setMenuPiecesOuvert] = useState(false);
@@ -94,35 +100,98 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
       const valeur = JSON.parse(localStorage.getItem(nouvelleCle) || "[]");
       if (Array.isArray(valeur)) cache = valeur;
     } catch {}
+    cache = cache.slice(0, 200);
     postsActuels.current = cache;
     setPosts(cache);
     setChargement(cache.length === 0);
+    setADesPostsPlusAnciens(false);
+    setChargementAnciens(false);
+    setCurseurPosts(null);
     setErreur(null);
     setFiltre(nouveauFiltre);
   }
 
   async function charger({ silencieux = false } = {}) {
     if (!estGrindEnLigne()) { setChargement(false); return; }
+    const cleRequete = `${filtre || "tout"}|${sessionToken || ""}`;
+    if (requeteFilRef.current.get(cleRequete) === versionRequeteFilRef.current) return;
+    const versionRequete = ++versionRequeteFilRef.current;
+    requeteFilRef.current.set(cleRequete, versionRequete);
     if (!silencieux && postsActuels.current.length === 0) setChargement(true);
     try {
-      const res = await listerPosts(filtre, sessionToken);
-      const entrants = Array.isArray(res.posts) ? res.posts : [];
-
-      // /api/posts retourne la liste complète visible pour ce compte et ce filtre.
-      // Ne pas fusionner les anciennes entrées du cache : un post supprimé côté
-      // serveur serait sinon ressuscité à chaque actualisation du fil.
+      // Revalider tous les segments déjà consultés, sans demander tout l'historique
+      // d'un seul coup. Les limites de chaque requête restent bornées à 200.
+      const cible = Math.max(50, postsActuels.current.length || 50);
+      const premiere = await listerPosts(filtre, sessionToken, { limit: Math.min(200, cible) });
+      const entrants = Array.isArray(premiere.posts) ? [...premiere.posts] : [];
+      const vus = new Set(entrants.map((post) => post.id));
+      let hasMore = !!premiere.has_more;
+      let curseur = premiere.next_before_id ?? null;
+      while (entrants.length < cible && hasMore && curseur) {
+        const reste = Math.min(200, cible - entrants.length);
+        const page = await listerPosts(filtre, sessionToken, { limit: reste, beforeId: curseur });
+        for (const post of Array.isArray(page.posts) ? page.posts : []) {
+          if (!vus.has(post.id)) {
+            vus.add(post.id);
+            entrants.push(post);
+          }
+        }
+        hasMore = !!page.has_more;
+        curseur = page.next_before_id ?? null;
+      }
+      if (versionRequete !== versionRequeteFilRef.current) return;
       postsActuels.current = entrants;
       setPosts(entrants);
-      try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 250))); } catch {}
+      setADesPostsPlusAnciens(hasMore);
+      setCurseurPosts(curseur ?? (entrants.length ? entrants[entrants.length - 1].id : null));
+      try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 200))); } catch {}
       setErreur(null);
     } catch (error) {
-      if (!postsActuels.current.length) setErreur(error.message || "Impossible de charger les actualités.");
-    } finally { setChargement(false); }
+      if (versionRequete === versionRequeteFilRef.current && !postsActuels.current.length) {
+        setErreur(error.message || "Impossible de charger les actualités.");
+      }
+    } finally {
+      if (requeteFilRef.current.get(cleRequete) === versionRequete) {
+        requeteFilRef.current.delete(cleRequete);
+      }
+      if (versionRequete === versionRequeteFilRef.current) setChargement(false);
+    }
+  }
+
+  async function chargerPlusAnciens() {
+    if (!aDesPostsPlusAnciens || chargementAnciensRef.current || requeteFilRef.current.size > 0) return;
+    const curseur = curseurPosts ?? postsActuels.current.at(-1)?.id;
+    if (!curseur) {
+      setADesPostsPlusAnciens(false);
+      return;
+    }
+    const versionRequete = versionRequeteFilRef.current;
+    chargementAnciensRef.current = true;
+    setChargementAnciens(true);
+    try {
+      const res = await listerPosts(filtre, sessionToken, { limit: 50, beforeId: curseur });
+      if (versionRequete !== versionRequeteFilRef.current) return;
+      const page = Array.isArray(res.posts) ? res.posts : [];
+      const existants = new Set(postsActuels.current.map((post) => post.id));
+      const fusionnes = [...postsActuels.current, ...page.filter((post) => !existants.has(post.id))];
+      postsActuels.current = fusionnes;
+      setPosts(fusionnes);
+      setADesPostsPlusAnciens(!!res.has_more);
+      setCurseurPosts(res.next_before_id ?? (page.length ? page[page.length - 1].id : null));
+      try { localStorage.setItem(cleCachePosts, JSON.stringify(fusionnes.slice(0, 200))); } catch {}
+    } catch (error) {
+      if (versionRequete === versionRequeteFilRef.current) {
+        window.dispatchEvent(new CustomEvent("grind-toast", { detail: error.message || "Impossible de charger les anciennes publications." }));
+      }
+    } finally {
+      chargementAnciensRef.current = false;
+      setChargementAnciens(false);
+    }
   }
 
   useEffect(() => {
     charger();
-    const actualiser = () => charger({ silencieux: true });
+    const actualiser = () => { if (document.visibilityState !== "hidden") charger({ silencieux: true }); };
     const statutApi = event => { if (event.detail?.online) actualiser(); };
     window.addEventListener("online", actualiser);
     window.addEventListener("grind-api-status", statutApi);
@@ -443,6 +512,12 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
             etablissements={etablissements}
           />
         ))
+      )}
+
+      {!chargement && aDesPostsPlusAnciens && (
+        <button type="button" className="bouton-retour" disabled={chargementAnciens} onClick={chargerPlusAnciens}>
+          {chargementAnciens ? <><span className="grind-spinner" /> Chargement des anciennes publications…</> : "Charger les anciennes publications"}
+        </button>
       )}
 
       {typeof document !== "undefined" && createPortal(
