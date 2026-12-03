@@ -209,7 +209,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          bash ../scripts/build_android_with_retry.sh
 
       - name: Export Android OAuth SHA-1 fingerprint
         shell: bash

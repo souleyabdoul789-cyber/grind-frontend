@@ -21,3 +21,5 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build production web bundle
         run: npm run build
+      - name: Test bounded Android Gradle retry behavior
+        run: bash scripts/test_android_build_retry.sh
