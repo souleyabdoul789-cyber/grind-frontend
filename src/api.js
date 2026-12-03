@@ -1038,6 +1038,19 @@ export async function obtenirAvatarDe(username) {
   return data;
 }
 
+export async function obtenirAvatarsDe(usernames) {
+  const uniques = Array.from(new Set((usernames || []).filter(Boolean)));
+  if (!uniques.length) return { avatars: {} };
+  if (uniques.length > 100) throw new Error("Maximum 100 avatars par requête.");
+
+  const url = new URL(`${GRIND_URL}/api/avatar/plusieurs`);
+  uniques.forEach((username) => url.searchParams.append("usernames", username));
+  const res = await fetchApi(url, { cache: "no-store", headers: { Accept: "application/json" } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Impossible de charger ces avatars.");
+  return data;
+}
+
 export async function enregistrerAvatar(sessionToken, config) {
   const res = await fetchApi(`${GRIND_URL}/api/avatar`, {
     method: "POST",
