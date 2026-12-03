@@ -29,7 +29,8 @@ export default function AvatarPersonnage({ config, parle = false, taille = 140, 
   const estFille = genre === "fille";
   const estGarcon = genre === "garcon";
 
-  const couleurCheveux = config?.couleur_cheveux || (estFille ? "#4a2a35" : estGarcon ? "#1f1f28" : "#2a2a35");
+  const couleurCheveuxEnregistree = config?.couleur_cheveux;
+  const couleurCheveux = couleurCheveuxEnregistree && !(estFille && couleurCheveuxEnregistree.toLowerCase() === "#2a2a35") ? couleurCheveuxEnregistree : (estFille ? "#4a2a35" : estGarcon ? "#1f1f28" : "#2a2a35");
   const couleurPeau = config?.peau || "#e8c4a0";
   const couleurGants = ({gants_sport:"#c9b6e4",gants_blancs:"#f4eee2",gants_brun:"#79543b",gants_violet:"#b9a2d5",gants_mitaines:"#9c765b"})[config?.gants] || "#5a4a3a";
   const couleurChaussures = ({chaussures_montantes:"#3a2a2f",chaussures_baskets_blanches:"#f4eee2",chaussures_baskets_violettes:"#aa91c9",chaussures_bottes:"#79543b",chaussures_classiques:"#4a3b36",chaussures_running:"#718eaa"})[config?.chaussures] || "#d8bfa6";
