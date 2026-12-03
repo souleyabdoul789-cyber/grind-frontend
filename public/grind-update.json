@@ -1,13 +1,13 @@
 {
   "platform": "android",
   "packageName": "com.gsociety.grind",
-  "version": "4.0.4",
-  "versionCode": 40004,
+  "version": "4.0.5",
+  "versionCode": 40005,
   "downloadUrl": "https://github.com/souleyabdoul789-cyber/grind-frontend/releases/latest/download/GRIND.apk",
-  "sha256": "dc99131c88dc21c4f6c354d1566ace1fccd7b720840efb1bd67fe5557093ea89",
-  "sizeBytes": 30285662,
-  "releaseTag": "grind-4.0.4-6df390368345",
-  "generatedAt": "2026-12-03T06:30:40.343267+00:00",
+  "sha256": "ef0682a6f6f3f29050657cffdfb5cb5226cfa08805509278ef23c3e228058eb7",
+  "sizeBytes": 30289322,
+  "releaseTag": "grind-4.0.5-dc112cdbf522",
+  "generatedAt": "2026-12-03T12:33:06.253512+00:00",
   "releaseNotes": [
     "Correctif critique des classes : LiveKit utilise maintenant le WebSocket natif du navigateur, sans interception par le basculement des API GRIND.",
     "Comptes Professeur, invitations de classe et image partagée avec droits contrôlés par le serveur.",
@@ -19,6 +19,9 @@
     "Conditions d'utilisation, politique de confidentialité et Centre d'aide actualisés.",
     "Corrections de sécurité, d'accessibilité et de compatibilité des profils.",
     "Correctif du lecteur numérique natif : tailles de manifeste correctement transmises à Android.",
+    "Avatar synchronisé entre profil, publications, commentaires, discussions et classes ; actualisation après reconnexion et mise à jour sur un autre appareil.",
+    "Likes des publications persistants après reconnexion, avec intention idempotente et compteur confirmé par le serveur.",
+    "Fil d'actualité paginé pour réduire le chargement initial et récupérer les publications plus anciennes à la demande.",
     "Installation Android vérifiée par SHA-256."
   ]
 }
