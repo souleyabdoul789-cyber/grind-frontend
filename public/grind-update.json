@@ -1,13 +1,13 @@
 {
   "platform": "android",
   "packageName": "com.gsociety.grind",
-  "version": "4.0.5",
-  "versionCode": 40005,
+  "version": "4.0.6",
+  "versionCode": 40006,
   "downloadUrl": "https://github.com/souleyabdoul789-cyber/grind-frontend/releases/latest/download/GRIND.apk",
-  "sha256": "0ed199073606b63bb65cd715e44b6b9d08f606b94548b17ca98a897aac136b47",
+  "sha256": "309cc091af4abdf16f6d3e701222a879ad6a757f4dec645b52e9ca23a4af253d",
   "sizeBytes": 30289714,
-  "releaseTag": "grind-4.0.5-d3f2c75c1abf",
-  "generatedAt": "2026-12-03T17:38:44.048409+00:00",
+  "releaseTag": "grind-4.0.6-814e15b0fad7",
+  "generatedAt": "2026-12-03T17:43:57.923752+00:00",
   "releaseNotes": [
     "Correctif critique des classes : LiveKit utilise maintenant le WebSocket natif du navigateur, sans interception par le basculement des API GRIND.",
     "Comptes Professeur, invitations de classe et image partagée avec droits contrôlés par le serveur.",
