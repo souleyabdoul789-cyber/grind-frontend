@@ -89,6 +89,7 @@ jobs:
               "releaseTag": os.environ["RELEASE_TAG"],
               "generatedAt": datetime.now(timezone.utc).isoformat(),
               "releaseNotes": [
+                  "Correctif critique des classes : LiveKit utilise maintenant le WebSocket natif du navigateur, sans interception par le basculement des API GRIND.",
                   "Comptes Professeur, invitations de classe et image partagée avec droits contrôlés par le serveur.",
                   "Classes et discussions distinctes : 200 membres au maximum chacune ; salle audio limitée à 10 participants simultanés.",
                   "Mentions @ compatibles avec les identifiants historiques et liens # d'invitation conservés.",
