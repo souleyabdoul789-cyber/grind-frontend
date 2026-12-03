@@ -45,6 +45,7 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
   const [aime, setAime] = useState(!!post.aime);
   const [nbLikes, setNbLikes] = useState(post.likes || 0);
   const likeEnCoursRef = useRef(false);
+  const derniereMutationLikeRef = useRef(0);
   const [commentairesOuverts, setCommentairesOuverts] = useState(false);
   const [commentaires, setCommentaires] = useState([]);
   const [nouveauCommentaire, setNouveauCommentaire] = useState("");
@@ -65,6 +66,9 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
   const telechargementMediaAutorise = !post.document_url;
 
   useEffect(() => {
+    // Une réponse de fil démarrée avant un like peut arriver après le commit
+    // du POST. Ne pas écraser l'état local confirmé par une réponse plus récente.
+    if (Date.now() - derniereMutationLikeRef.current < 15000) return;
     setAime(!!post.aime);
     setNbLikes(Number(post.likes || 0));
   }, [post.id, post.aime, post.likes]);
@@ -83,6 +87,7 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
   async function gererLike() {
     if (likeEnCoursRef.current) return;
     likeEnCoursRef.current = true;
+    derniereMutationLikeRef.current = Date.now();
     const avant = aime;
     const nombreAvant = nbLikes;
     const cible = !avant;
@@ -92,9 +97,11 @@ export default function CartePost({ post, sessionToken, monUsername, onSupprime,
       const resultat = await togglerLike(sessionToken, post.id, cible);
       setAime(!!resultat.like);
       setNbLikes(Number.isFinite(Number(resultat.likes)) ? Number(resultat.likes) : nombreAvant + (cible ? 1 : -1));
+      derniereMutationLikeRef.current = Date.now();
     } catch {
       setAime(avant);
       setNbLikes(nombreAvant);
+      derniereMutationLikeRef.current = Date.now();
     } finally {
       likeEnCoursRef.current = false;
     }
