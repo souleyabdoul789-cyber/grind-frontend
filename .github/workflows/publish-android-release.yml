@@ -99,6 +99,9 @@ jobs:
                   "Conditions d'utilisation, politique de confidentialité et Centre d'aide actualisés.",
                   "Corrections de sécurité, d'accessibilité et de compatibilité des profils.",
                   "Correctif du lecteur numérique natif : tailles de manifeste correctement transmises à Android.",
+                  "Avatar synchronisé entre profil, publications, commentaires, discussions et classes ; actualisation après reconnexion et mise à jour sur un autre appareil.",
+                  "Likes des publications persistants après reconnexion, avec intention idempotente et compteur confirmé par le serveur.",
+                  "Fil d'actualité paginé pour réduire le chargement initial et récupérer les publications plus anciennes à la demande.",
               "Installation Android vérifiée par SHA-256.",
               ],
           }
@@ -141,7 +144,7 @@ jobs:
           fi
 
           NOTES_FILE="$(mktemp)"
-          printf 'Version GRIND %s\n\nAPK compilée depuis le commit %s.\nEmpreinte SHA-256 : %s\n' \
+          printf 'Version GRIND %s\n\nAPK compilée depuis le commit %s.\nEmpreinte SHA-256 : %s\n\nCorrectifs :\n- Avatar synchronisé entre profil, publications, commentaires, discussions et classes.\n- Likes des publications persistants après reconnexion et opérations idempotentes.\n- Fil d’actualité paginé et chargement progressif des anciennes publications.\n' \
             "$GRIND_VERSION" "$SOURCE_SHA" "${{ steps.prepare.outputs.apk_sha256 }}" > "$NOTES_FILE"
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
