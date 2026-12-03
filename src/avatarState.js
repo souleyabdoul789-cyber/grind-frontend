@@ -24,13 +24,16 @@ async function flusherLotAvatar() {
   try {
     const resultat = await obtenirAvatarsDe(usernames);
     avatars = resultat?.avatars || {};
-  } catch {
-    // Compatibilité durant un déploiement progressif ou avec une ancienne API.
-    const resultatsIndividuels = await Promise.allSettled(usernames.map((username) => obtenirAvatarDe(username)));
-    avatars = Object.fromEntries(resultatsIndividuels.map((resultat, index) => [
-      usernames[index],
-      resultat.status === "fulfilled" ? resultat.value?.config || null : null,
-    ]));
+  } catch (erreur) {
+    // Repli individuel uniquement quand l'API est réellement trop ancienne.
+    // Une panne réseau/5xx ne doit jamais déclencher une rafale de 100 requêtes.
+    if (erreur?.status === 404) {
+      const resultatsIndividuels = await Promise.allSettled(usernames.map((username) => obtenirAvatarDe(username)));
+      avatars = Object.fromEntries(resultatsIndividuels.map((resultat, index) => [
+        usernames[index],
+        resultat.status === "fulfilled" ? resultat.value?.config || null : null,
+      ]));
+    }
   }
 
   lots.forEach(([username, demande]) => {
