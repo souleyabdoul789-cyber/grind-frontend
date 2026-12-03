@@ -1,4 +1,5 @@
 import { obtenirAvatarDe, obtenirAvatarsDe } from "./api.js";
+import { chargerLotAvatars, conserverCacheSurErreur } from "./avatarStateUtils.js";
 
 const INTERVALLE_ACTUALISATION = 30000;
 const ENTREE_PERIMEE = 25000;
@@ -20,24 +21,19 @@ async function flusherLotAvatar() {
   const lots = usernames.map((username) => [username, demandesAvatar.get(username)]);
   lots.forEach(([username]) => demandesAvatar.delete(username));
 
-  let avatars = {};
-  try {
-    const resultat = await obtenirAvatarsDe(usernames);
-    avatars = resultat?.avatars || {};
-  } catch (erreur) {
-    // Repli individuel uniquement quand l'API est réellement trop ancienne.
-    // Une panne réseau/5xx ne doit jamais déclencher une rafale de 100 requêtes.
-    if (erreur?.status === 404) {
-      const resultatsIndividuels = await Promise.allSettled(usernames.map((username) => obtenirAvatarDe(username)));
-      avatars = Object.fromEntries(resultatsIndividuels.map((resultat, index) => [
-        usernames[index],
-        resultat.status === "fulfilled" ? resultat.value?.config || null : null,
-      ]));
-    }
-  }
+  const { avatars, erreurs } = await chargerLotAvatars(
+    usernames,
+    obtenirAvatarsDe,
+    obtenirAvatarDe,
+  );
 
   lots.forEach(([username, demande]) => {
-    try { demande.resolve(avatars[username] || null); } catch {}
+    const erreur = erreurs.get(username);
+    if (erreur) {
+      demande.reject(erreur);
+      return;
+    }
+    demande.resolve(avatars[username] ?? null);
   });
   if (demandesAvatar.size) programmerLotAvatar();
 }
@@ -45,8 +41,9 @@ async function flusherLotAvatar() {
 function demanderAvatarEnLot(username) {
   if (demandesAvatar.has(username)) return demandesAvatar.get(username).promesse;
   let resolve;
-  const promesse = new Promise((r) => { resolve = r; });
-  demandesAvatar.set(username, { resolve, promesse });
+  let reject;
+  const promesse = new Promise((r, j) => { resolve = r; reject = j; });
+  demandesAvatar.set(username, { resolve, reject, promesse });
   programmerLotAvatar();
   return promesse;
 }
@@ -89,12 +86,12 @@ async function actualiser(username, force = false) {
   if (entree.promesse) return entree.promesse;
   if (!force && Date.now() - entree.verifieLe < ENTREE_PERIMEE) return entree.config;
   entree.verifieLe = Date.now();
-  entree.promesse = demanderAvatarEnLot(username)
+  const actualisation = demanderAvatarEnLot(username)
     .then((config) => {
-      appliquer(username, config || null, false);
+      appliquer(username, config ?? null, false);
       return entree.config;
-    })
-    .catch(() => entree.config)
+    });
+  entree.promesse = conserverCacheSurErreur(actualisation, () => entree.config)
     .finally(() => { entree.promesse = null; });
   return entree.promesse;
 }
