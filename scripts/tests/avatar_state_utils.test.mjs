@@ -121,3 +121,21 @@ test("le module partagé conserve l'avatar affiché quand le réseau tombe", asy
   assert.strictEqual(avatarState.obtenirAvatarEnCache("avatar_cache_test"), config);
   assert.deepEqual(notifications, [config]);
 });
+
+test("une réponse 200 mal formée ne doit pas effacer les avatars en cache", async () => {
+  const resultat = await chargerLotAvatars(
+    ["alice", "bob"],
+    async () => ({}),
+    async () => { throw new Error("le repli individuel ne doit pas être appelé"); },
+  );
+
+  assert.equal(resultat.erreurs.has("alice"), true);
+  assert.equal(resultat.erreurs.has("bob"), true);
+
+  const avatarConnu = { genre: "genre_neutre", updated_at: "2026-12-03T10:00:00Z" };
+  const affiche = await conserverCacheSurErreur(
+    Promise.reject(resultat.erreurs.get("alice")),
+    avatarConnu,
+  );
+  assert.strictEqual(affiche, avatarConnu);
+});
