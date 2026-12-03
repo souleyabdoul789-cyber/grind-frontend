@@ -312,8 +312,13 @@ export async function listerPosts(categorie, sessionToken) {
   const url = new URL(`${GRIND_URL}/api/posts`);
   if (categorie) url.searchParams.set("categorie", categorie);
   if (sessionToken) url.searchParams.set("session_token", sessionToken);
-  const res = await fetch(url);
-  return res.json();
+  const res = await fetchApi(url, { headers: { Accept: "application/json" } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = data.detail;
+    throw new Error(typeof detail === "string" ? detail : "Impossible de charger les actualités.");
+  }
+  return data;
 }
 
 export function creerPost(sessionToken, { categorie, contenu, date_limite, media_url, media_type, media_items, document_url, document_name, document_title, document_type, document_categorie, etablissement_id }) {
@@ -573,8 +578,10 @@ export async function uploaderDocument(sessionToken, fichier, onProgress = null)
   return resultat;
 }
 
-export function togglerLike(sessionToken, postId) {
-  return poster(`${GRIND_URL}/api/posts/${postId}/like`, { session_token: sessionToken });
+export function togglerLike(sessionToken, postId, aime) {
+  const payload = { session_token: sessionToken };
+  if (typeof aime === "boolean") payload.aime = aime;
+  return poster(`${GRIND_URL}/api/posts/${postId}/like`, payload);
 }
 
 export async function listerCommentaires(postId, sessionToken) {
@@ -1023,7 +1030,7 @@ export async function obtenirProfilDe(username, sessionToken) {
 }
 
 export async function obtenirAvatarDe(username) {
-  const res = await fetchApi(`${GRIND_URL}/api/avatar/de/${encodeURIComponent(username)}`);
+  const res = await fetchApi(`${GRIND_URL}/api/avatar/de/${encodeURIComponent(username)}`, { cache: "no-store" });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Impossible de charger cet avatar.");
   return data;
