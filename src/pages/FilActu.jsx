@@ -116,15 +116,30 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
     requeteFilRef.current = true;
     if (!silencieux && postsActuels.current.length === 0) setChargement(true);
     try {
-      // Recharger le nombre de publications déjà consultées (plafond 200)
-      // garde les compteurs/likes frais sans rapatrier tout l'historique.
-      const limite = Math.max(50, Math.min(200, postsActuels.current.length || 50));
-      const res = await listerPosts(filtre, sessionToken, { limit: limite });
-      const entrants = Array.isArray(res.posts) ? res.posts : [];
+      // Revalider tous les segments déjà consultés, sans demander tout l'historique
+      // d'un seul coup. Les limites de chaque requête restent bornées à 200.
+      const cible = Math.max(50, postsActuels.current.length || 50);
+      const premiere = await listerPosts(filtre, sessionToken, { limit: Math.min(200, cible) });
+      const entrants = Array.isArray(premiere.posts) ? [...premiere.posts] : [];
+      const vus = new Set(entrants.map((post) => post.id));
+      let hasMore = !!premiere.has_more;
+      let curseur = premiere.next_before_id ?? null;
+      while (entrants.length < cible && hasMore && curseur) {
+        const reste = Math.min(200, cible - entrants.length);
+        const page = await listerPosts(filtre, sessionToken, { limit: reste, beforeId: curseur });
+        for (const post of Array.isArray(page.posts) ? page.posts : []) {
+          if (!vus.has(post.id)) {
+            vus.add(post.id);
+            entrants.push(post);
+          }
+        }
+        hasMore = !!page.has_more;
+        curseur = page.next_before_id ?? null;
+      }
       postsActuels.current = entrants;
       setPosts(entrants);
-      setADesPostsPlusAnciens(!!res.has_more);
-      setCurseurPosts(res.next_before_id ?? (entrants.length ? entrants[entrants.length - 1].id : null));
+      setADesPostsPlusAnciens(hasMore);
+      setCurseurPosts(curseur ?? (entrants.length ? entrants[entrants.length - 1].id : null));
       try { localStorage.setItem(cleCachePosts, JSON.stringify(entrants.slice(0, 200))); } catch {}
       setErreur(null);
     } catch (error) {
