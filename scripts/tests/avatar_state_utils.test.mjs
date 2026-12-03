@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  chargerLotAvatars,
+  conserverCacheSurErreur,
+} from "../../src/avatarStateUtils.js";
+
+test("une panne de lot ne transforme pas les avatars connus en null", async () => {
+  const panne = new Error("serveur indisponible");
+  const usernames = ["alice", "bob"];
+
+  const resultat = await chargerLotAvatars(
+    usernames,
+    async () => { throw panne; },
+    async () => { throw new Error("le repli individuel ne doit pas être appelé"); },
+  );
+
+  assert.equal(resultat.erreurs.get("alice"), panne);
+  assert.equal(resultat.erreurs.get("bob"), panne);
+
+  const avatarConnu = { genre: "genre_neutre", updated_at: "2026-12-03T10:00:00Z" };
+  const affiche = await conserverCacheSurErreur(Promise.reject(panne), avatarConnu);
+  assert.strictEqual(affiche, avatarConnu);
+});
+
+test("un 404 du lot utilise le repli individuel sans effacer les autres états", async () => {
+  const indisponible = new Error("ancienne API");
+  indisponible.status = 404;
+  const avatarAlice = { genre: "genre_fille" };
+
+  const resultat = await chargerLotAvatars(
+    ["alice", "bob"],
+    async () => { throw indisponible; },
+    async (username) => {
+      if (username === "alice") return { config: avatarAlice };
+      throw new Error("timeout avatar bob");
+    },
+  );
+
+  assert.strictEqual(resultat.avatars.alice, avatarAlice);
+  assert.equal(resultat.erreurs.has("alice"), false);
+  assert.equal(resultat.erreurs.get("bob")?.message, "timeout avatar bob");
+});
+
+test("une réponse serveur valide peut signaler qu'un avatar n'existe pas", async () => {
+  const avatarAlice = { genre: "genre_garcon" };
+
+  const resultat = await chargerLotAvatars(
+    ["alice", "bob"],
+    async () => ({ avatars: { alice: avatarAlice, bob: null } }),
+    async () => { throw new Error("le repli n'est pas nécessaire"); },
+  );
+
+  assert.strictEqual(resultat.avatars.alice, avatarAlice);
+  assert.equal(resultat.avatars.bob, null);
+  assert.equal(resultat.erreurs.size, 0);
+});
