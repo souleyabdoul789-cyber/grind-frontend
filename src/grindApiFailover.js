@@ -295,7 +295,18 @@ if (NativeWebSocket) {
       this._forceSwitch = false;
       this._generation = 0;
       this._target = analyserAdresse(this.url);
-      this._bases = this._target ? ordreServeurs() : [];
+
+      // Only GRIND API sockets are eligible for host failover. External
+      // WebSocket services (especially LiveKit signaling) must use the
+      // browser's native WebSocket unchanged; closing them here prevents
+      // Room.connect() from ever reaching the LiveKit server.
+      if (!this._target) {
+        return protocols === undefined
+          ? new NativeWebSocket(this.url)
+          : new NativeWebSocket(this.url, protocols);
+      }
+
+      this._bases = ordreServeurs();
       this._baseChangeListener = (event) => {
         const next = event.detail?.current;
         if (this.readyState === NativeWebSocket.OPEN && next && next !== this._connectedBase) {
@@ -304,11 +315,7 @@ if (NativeWebSocket) {
         }
       };
       window.addEventListener("grind-api-server-changed", this._baseChangeListener);
-      if (!this._target) {
-        this._finishClose(1006, "WebSocket URL outside GRIND API", false);
-      } else {
-        this._connect(0, this._bases);
-      }
+      this._connect(0, this._bases);
     }
 
     get binaryType() { return this._binaryType; }
