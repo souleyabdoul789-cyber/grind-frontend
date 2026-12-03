@@ -5,8 +5,17 @@
 export async function chargerLotAvatars(usernames, obtenirAvatarsDe, obtenirAvatarDe) {
   try {
     const resultat = await obtenirAvatarsDe(usernames);
+    if (
+      !resultat
+      || typeof resultat !== "object"
+      || !resultat.avatars
+      || typeof resultat.avatars !== "object"
+      || Array.isArray(resultat.avatars)
+    ) {
+      throw new Error("Réponse invalide du service d'avatars.");
+    }
     return {
-      avatars: resultat?.avatars || {},
+      avatars: resultat.avatars,
       erreurs: new Map(),
     };
   } catch (erreur) {
