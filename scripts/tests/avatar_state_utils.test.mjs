@@ -56,3 +56,68 @@ test("une réponse serveur valide peut signaler qu'un avatar n'existe pas", asyn
   assert.equal(resultat.avatars.bob, null);
   assert.equal(resultat.erreurs.size, 0);
 });
+
+import { after, before } from "node:test";
+import { createServer } from "vite";
+
+let avatarState;
+let unsubscribeAvatar = null;
+let viteServer;
+
+before(async () => {
+  globalThis.window = {
+    __GRIND_API_ONLINE: true,
+    addEventListener() {},
+    removeEventListener() {},
+    setInterval() { return 1; },
+    clearInterval() {},
+  };
+  globalThis.document = {
+    visibilityState: "visible",
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { onLine: true },
+  });
+  globalThis.localStorage = { setItem() {} };
+  globalThis.BroadcastChannel = class {
+    addEventListener() {}
+    postMessage() {}
+    close() {}
+  };
+  globalThis.fetch = async () => {
+    throw new Error("network temporarily unavailable");
+  };
+
+  viteServer = await createServer({
+    configFile: "vite.config.js",
+    server: { middlewareMode: true },
+    appType: "custom",
+    logLevel: "silent",
+  });
+  avatarState = await viteServer.ssrLoadModule("/src/avatarState.js");
+});
+
+after(async () => {
+  unsubscribeAvatar?.();
+  await viteServer?.close();
+});
+
+test("le module partagé conserve l'avatar affiché quand le réseau tombe", async () => {
+  const config = { genre: "genre_neutre", cheveux: "cheveux_base" };
+  const notifications = [];
+
+  avatarState.initialiserAvatarDepuisProps("avatar_cache_test", config);
+  unsubscribeAvatar = avatarState.abonnerAvatar(
+    "avatar_cache_test",
+    (nouvelleConfig) => notifications.push(nouvelleConfig),
+    config,
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.strictEqual(avatarState.obtenirAvatarEnCache("avatar_cache_test"), config);
+  assert.deepEqual(notifications, [config]);
+});
