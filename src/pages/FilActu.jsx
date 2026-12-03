@@ -114,7 +114,7 @@ export default function FilActu({ sessionToken, monUsername, modeInstitutionnel 
   async function charger({ silencieux = false } = {}) {
     if (!estGrindEnLigne()) { setChargement(false); return; }
     const cleRequete = `${filtre || "tout"}|${sessionToken || ""}`;
-    if (requeteFilRef.current.has(cleRequete)) return;
+    if (requeteFilRef.current.get(cleRequete) === versionRequeteFilRef.current) return;
     const versionRequete = ++versionRequeteFilRef.current;
     requeteFilRef.current.set(cleRequete, versionRequete);
     if (!silencieux && postsActuels.current.length === 0) setChargement(true);
