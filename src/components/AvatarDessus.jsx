@@ -16,7 +16,8 @@ export default function AvatarDessus({ config, username = null, parle = false })
   const genre = (cfg.genre || "genre_neutre").replace("genre_", "");
   const fille = genre === "fille";
   const garcon = genre === "garcon";
-  const cheveux = cfg.couleur_cheveux || (fille ? "#4a2a35" : garcon ? "#1f1f28" : "#2a2a35");
+  const couleurCheveuxEnregistree = cfg.couleur_cheveux;
+  const cheveux = couleurCheveuxEnregistree && !(fille && couleurCheveuxEnregistree.toLowerCase() === "#2a2a35") ? couleurCheveuxEnregistree : (fille ? "#4a2a35" : garcon ? "#1f1f28" : "#2a2a35");
   const peau = cfg.peau || PEAU;
   const extras = cfg.accessoires || {};
   const veste = cfg.vetement === "vetement_veste";
