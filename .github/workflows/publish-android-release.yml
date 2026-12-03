@@ -124,11 +124,20 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Ne jamais remettre en ligne un ancien build si main a déjà avancé.
+          # Ne jamais publier un ancien build si du code applicatif plus récent
+          # existe sur main. Un commit qui ne change que le manifeste APK est
+          # toutefois autorisé : une publication précédente peut avancer main
+          # pendant qu'un second build Android se termine.
           MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq '.sha')"
           if [ "$MAIN_SHA" != "$SOURCE_SHA" ]; then
-            echo "::notice::Publication ignorée : un commit plus récent est déjà présent sur main."
-            exit 0
+            COMPARAISON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${SOURCE_SHA}...${MAIN_SHA}")"
+            STATUT_COMPARAISON="$(printf '%s' "$COMPARAISON" | jq -r '.status')"
+            FICHIERS_MODIFIES="$(printf '%s' "$COMPARAISON" | jq -r '[.files[].filename] | sort | join(",")')"
+            if [ "$STATUT_COMPARAISON" != "ahead" ] || [ "$FICHIERS_MODIFIES" != "public/grind-update.json" ]; then
+              echo "::notice::Publication ignorée : main contient des changements applicatifs plus récents que l'APK."
+              exit 0
+            fi
+            echo "Seul le manifeste APK a avancé sur main ; la publication de cette APK reste sûre."
           fi
 
           NOTES_FILE="$(mktemp)"
