@@ -130,7 +130,7 @@ export function abonnerAvatar(username, callback, initialConfig = null) {
   entree.abonnes.add(callback);
   callback(entree.config);
   demarrerSurveillance();
-  void actualiser(username);
+  void actualiser(username, Boolean(initialConfig));
   return () => {
     entree.abonnes.delete(callback);
     arreterSurveillanceSiVide();
