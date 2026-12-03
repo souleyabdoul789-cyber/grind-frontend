@@ -308,10 +308,12 @@ export function modifierIdentite(sessionToken, prenom, nom) {
 
 // ---------- Fil d'actu ----------
 
-export async function listerPosts(categorie, sessionToken) {
+export async function listerPosts(categorie, sessionToken, options = {}) {
   const url = new URL(`${GRIND_URL}/api/posts`);
   if (categorie) url.searchParams.set("categorie", categorie);
   if (sessionToken) url.searchParams.set("session_token", sessionToken);
+  if (Number.isInteger(options.limit) && options.limit > 0) url.searchParams.set("limit", String(options.limit));
+  if (Number.isInteger(options.beforeId) && options.beforeId > 0) url.searchParams.set("before_id", String(options.beforeId));
   const res = await fetchApi(url, { headers: { Accept: "application/json" } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
