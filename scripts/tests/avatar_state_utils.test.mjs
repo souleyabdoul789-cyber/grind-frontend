@@ -139,3 +139,32 @@ test("une réponse 200 mal formée ne doit pas effacer les avatars en cache", as
   );
   assert.strictEqual(affiche, avatarConnu);
 });
+
+
+test("une nouvelle configuration est propagée à toutes les vues abonnées", () => {
+  const username = "avatar_sync_test";
+  const ancienne = {
+    genre: "genre_neutre",
+    vetement: "vetement_base",
+    updated_at: "2026-12-03T10:00:00Z",
+  };
+  const nouvelle = {
+    ...ancienne,
+    vetement: "vetement_hoodie_brun",
+    updated_at: "2026-12-03T10:00:01Z",
+  };
+  const vues = [[], [], []];
+
+  avatarState.initialiserAvatarDepuisProps(username, ancienne);
+  const desabonner = vues.map((notifications) =>
+    avatarState.abonnerAvatar(username, (config) => notifications.push(config), ancienne)
+  );
+
+  avatarState.publierNouvelAvatar(username, nouvelle);
+
+  for (const notifications of vues) {
+    assert.strictEqual(notifications.at(-1), nouvelle);
+  }
+  assert.strictEqual(avatarState.obtenirAvatarEnCache(username), nouvelle);
+  desabonner.forEach((fn) => fn());
+});
